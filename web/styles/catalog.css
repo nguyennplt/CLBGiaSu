@@ -168,27 +168,6 @@
   mask-image: linear-gradient(90deg,transparent,#000 23%);
 }
 .banner .wrap { position: relative; padding-block: 48px 102px; }
-.banner-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 12px;
-  margin-bottom: 14px;
-  border-radius: 99px;
-  background: rgb(255 255 255 / 78%);
-  border: 1px solid rgb(7 107 197 / 14%);
-  color: var(--nav);
-  font-size: .78rem;
-  font-weight: 700;
-  letter-spacing: .01em;
-  backdrop-filter: blur(6px);
-}
-.eyebrow-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent-red);
-}
 .banner h1 {
   font-size: clamp(2.65rem,4.2vw,3.65rem);
   line-height: 1.13;
@@ -528,7 +507,6 @@
   .auth-buttons .register-extra { display: none; }
   .guest-bar nav { justify-content: space-between; gap: 6px; }
   .guest-bar nav button { font-size: clamp(.74rem,3.2vw,.88rem); }
-  .banner-eyebrow { font-size: .7rem; padding: 4px 10px; margin-bottom: 10px; }
   .banner h1 { font-size: clamp(1.65rem,6.2vw,2.45rem); }
   .banner .wrap { padding-block: 22px 58px; }
   .banner p { max-width: 52%; font-size: .82rem; margin-top: 14px; }

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { ArrowRight, ArrowUpDown, BookOpen, Bookmark, CalendarDays, ChevronDown, GraduationCap,
   LayoutGrid, List, MapPin, Monitor, RotateCcw, Search, X } from 'lucide-react';
-import type { PublicClass } from '../shared/domain.ts';
-import { Banner, readSavedClassIds, savedClassesEvent, savedClassesKey, subjectStyle } from './club.tsx';
-import { useResource, vnd } from './ui.tsx';
+import type { PublicClass } from '../../shared/domain.ts';
+import { Banner, readSavedClassIds, savedClassesEvent, savedClassesKey, subjectStyle } from '../components/club.tsx';
+import { useResource, vnd } from '../components/ui.tsx';
 
 const noFilters = { subject: '', grade: '', area: '', mode: '' };
 

@@ -417,7 +417,7 @@ export function createMemoryDatabase() {
       async command() { return { ok: 1 }; },
     },
     client: {
-      async close() { /* in-memory store: no connection to close */ },
+      async close() {},
     },
     _runTx<T>(operation: (session: StoreSession) => Promise<T>): Promise<T> {
       const next = txQueue.then(async () => {

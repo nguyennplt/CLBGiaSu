@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
-import { labels, type Evidence } from '../shared/domain.ts';
+import { labels, type Evidence } from '../../shared/domain.ts';
 
 export async function api<T>(route: string, method = 'GET', body?: object): Promise<T> {
   const writes = method !== 'GET';

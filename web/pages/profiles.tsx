@@ -1,8 +1,8 @@
 import { AlertCircle, ArrowRight, CheckCircle2, Clock, FileCheck2, Upload, XCircle } from 'lucide-react';
 import { useState } from 'react';
-import { Action, api, attachment, Empty, EvidenceImage, Field, Form, Load, PageHead, Panel, Pill, showDate, str, useResource } from './ui.tsx';
+import { Action, api, attachment, Empty, EvidenceImage, Field, Form, Load, PageHead, Panel, Pill, showDate, str, useResource } from '../components/ui.tsx';
 import { Back } from './requests.tsx';
-import type { TutorProfile } from '../shared/domain.ts';
+import type { TutorProfile } from '../../shared/domain.ts';
 
 function Summary({ profile }: { profile: TutorProfile }) {
   return <><dl className="data-grid info-grid">

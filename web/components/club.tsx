@@ -1,8 +1,8 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useState } from 'react';
 import { ArrowRight, ArrowUpRight, Atom, BookOpenText, Calculator, FlaskConical, Globe2, Languages, X } from 'lucide-react';
-import logo from './logo-gs.jpg';
-import campus from './campus.webp';
+import logo from '../assets/logo-gs.jpg';
+import campus from '../assets/campus.webp';
 
 export const savedClassesKey = 'hcmue.savedClasses';
 export const savedClassesEvent = 'hcmue:saved-classes';

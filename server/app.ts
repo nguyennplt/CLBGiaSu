@@ -21,7 +21,7 @@ export function createApp(database: Database, { secure = false, webRoot }: { sec
   });
   app.get('/api/health', async (_req, res) => {
     await database.db.command();
-    res.json({ status: 'ok', database: 'in-memory' });
+    res.json({ status: 'ok' });
   });
   app.use('/api/auth', accountsRouter(database, secure));
   app.use('/api', profilesRouter(database), requestsRouter(database), paymentsRouter(database), incidentsRouter(database), reportsRouter(database));

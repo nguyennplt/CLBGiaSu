@@ -1,23 +1,23 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Application, AssignmentSummary, StaffOverviewData, TutorProfile, User } from '../shared/domain.ts';
-import { AssignmentList, AssignmentView } from './assignments.tsx';
-import { MyProfile, ProfileList, ProfileView } from './profiles.tsx';
-import { Finance, Reports } from './reports.tsx';
-import { Applications, Back, PublicRequestView, RequestList, RequestTable, RequestView } from './requests.tsx';
-import { Action, api, ApiError, Field, Form, Load, PageHead, Panel, Pill, str, useResource } from './ui.tsx';
+import { AssignmentList, AssignmentView } from './pages/assignments.tsx';
+import { MyProfile, ProfileList, ProfileView } from './pages/profiles.tsx';
+import { Finance, Reports } from './pages/reports.tsx';
+import { Applications, Back, PublicRequestView, RequestList, RequestTable, RequestView } from './pages/requests.tsx';
+import { Action, api, ApiError, Field, Form, Load, PageHead, Panel, Pill, str, useResource } from './components/ui.tsx';
 import { AlertCircle, ArrowLeftRight, ArrowRight, ArrowUpRight, BarChart3, BookOpen, Bookmark, CheckCircle2, ClipboardList,
   Clock, FileUser, LayoutDashboard, LogOut, Plus, Send, ShieldCheck, Wallet } from 'lucide-react';
-import { GuestFooter, GuestHeader, Mark, useSavedCount } from './club.tsx';
-import { Catalog } from './catalog.tsx';
-import campus from './campus.webp';
+import { GuestFooter, GuestHeader, Mark, useSavedCount } from './components/club.tsx';
+import { Catalog } from './pages/catalog.tsx';
+import campus from './assets/campus.webp';
 import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/500.css';
 import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/700.css';
 import '@fontsource/be-vietnam-pro/800.css';
-import './style.css';
-import './catalog.css';
+import './styles/style.css';
+import './styles/catalog.css';
 
 type Page = 'saved' | 'overview' | 'requests' | 'profiles' | 'profile' | 'assignments' | 'applications' | 'finance' | 'reports';
 type View = Page | 'request-view' | 'profile-view' | 'assignment-view';

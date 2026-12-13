@@ -1,7 +1,7 @@
 import { ArrowLeftRight, ClipboardList, Download, TrendingDown, Wallet } from 'lucide-react';
 import { useState } from 'react';
-import type { Assignment, Receipt } from '../shared/domain.ts';
-import { api, Empty, Field, Form, Load, number, PageHead, Panel, Pill, showDate, statusLabel, str, useResource, vnd } from './ui.tsx';
+import type { Assignment, Receipt } from '../../shared/domain.ts';
+import { api, Empty, Field, Form, Load, number, PageHead, Panel, Pill, showDate, statusLabel, str, useResource, vnd } from '../components/ui.tsx';
 
 export function Finance() {
   const state = useResource<Receipt[]>('/receipts');

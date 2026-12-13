@@ -17,7 +17,7 @@ const app = createApp(database, {
 });
 
 const server = app.listen(port, host, () => {
-  console.log(`CLB Gia sư (Mock in-memory) · http://${host}:${port}`);
+  console.log(`CLB Gia sư · http://${host}:${port}`);
 });
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {

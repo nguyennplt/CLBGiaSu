@@ -1,9 +1,9 @@
 import { ArrowRight, Download, Lock, MapPin, Phone, UserCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { declarationWindowMs, type Assignment, type AssignmentSummary, type Declaration, type Parent, type Receipt, type RefundCase, type StatusEntry, type User } from '../shared/domain.ts';
-import { ActionDialog } from './action-dialog.tsx';
+import { declarationWindowMs, type Assignment, type AssignmentSummary, type Declaration, type Parent, type Receipt, type RefundCase, type StatusEntry, type User } from '../../shared/domain.ts';
+import { ActionDialog } from '../components/action-dialog.tsx';
 import { Back, Timeline } from './requests.tsx';
-import { Action, api, attachment, Empty, EvidenceImage, Field, Form, Load, number, PageHead, Panel, Pill, showDate, str, useResource, vnd } from './ui.tsx';
+import { Action, api, attachment, Empty, EvidenceImage, Field, Form, Load, number, PageHead, Panel, Pill, showDate, str, useResource, vnd } from '../components/ui.tsx';
 
 interface Details {
   assignment: Omit<Assignment, 'staffId' | 'paymentVersion' | 'receiptRevision'>;

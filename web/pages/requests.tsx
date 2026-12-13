@@ -1,10 +1,10 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import { ArrowLeft, ArrowRight, Banknote, CalendarDays, CheckCircle2, ClipboardList, Lock, MapPin, Monitor, Plus, ShieldCheck } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import type { Application, Assignment, Incident, Parent, PublicClass, RequestPreview, StatusEntry, TutoringRequest, User } from '../shared/domain.ts';
-import { ActionDialog } from './action-dialog.tsx';
-import { subjectStyle } from './club.tsx';
-import { Action, api, Empty, Field, Form, Load, number, PageHead, Panel, Pill, showDate, statusLabel, str, useResource, vnd } from './ui.tsx';
+import type { Application, Assignment, Incident, Parent, PublicClass, RequestPreview, StatusEntry, TutoringRequest, User } from '../../shared/domain.ts';
+import { ActionDialog } from '../components/action-dialog.tsx';
+import { subjectStyle } from '../components/club.tsx';
+import { Action, api, Empty, Field, Form, Load, number, PageHead, Panel, Pill, showDate, statusLabel, str, useResource, vnd } from '../components/ui.tsx';
 
 interface RequestDetails {
   request: TutoringRequest;
