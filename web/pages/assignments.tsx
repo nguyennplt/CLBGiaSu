@@ -42,6 +42,7 @@ export function AssignmentView({ id, user, back }: { id: string; user: User; bac
   const staff = user.role === 'staff';
   const details = state.data;
   const assignment = details?.assignment;
+  const needsLessonEnd = Boolean(assignment && !assignment.active && assignment.lesson && !assignment.lesson.endOn);
   const latest = details?.declarations.find(item => item.status === 'pending');
   const save = (suffix: string, data: object) => api(url + suffix, 'POST', data).then(() => state.refresh());
   return <><Back run={back}>Quay lại</Back><Load error={state.error} pending={!assignment}>
@@ -102,14 +103,14 @@ export function AssignmentView({ id, user, back }: { id: string; user: User; bac
       </Panel>
       {staff && <><div className="columns"><Panel title="Mốc dạy thực tế">
         {assignment.lesson && <p className="muted">{showDate(assignment.lesson.startOn)} – {showDate(assignment.lesson.endOn)} · {assignment.lesson.basis}</p>}
-        {assignment.active && assignment.paymentStatus === 'paid' && <details><summary>Ghi mốc và căn cứ</summary>
+        {(assignment.active && assignment.paymentStatus === 'paid' || needsLessonEnd) && <details><summary>{needsLessonEnd ? 'Bổ sung ngày kết thúc dạy' : 'Ghi mốc và căn cứ'}</summary>
           <Form label="Lưu mốc dạy" submit={async data => save('/lesson', { parentAgreedOn: str(data, 'parentAgreedOn'), tutorAgreedOn: str(data, 'tutorAgreedOn'),
             startOn: str(data, 'startOn'), endOn: str(data, 'endOn') || undefined, basis: str(data, 'basis') })}>
-            <Field label="Ngày phụ huynh đồng ý"><input type="date" name="parentAgreedOn" required defaultValue={assignment.lesson?.parentAgreedOn} /></Field>
-            <Field label="Ngày gia sư đồng ý"><input type="date" name="tutorAgreedOn" required defaultValue={assignment.lesson?.tutorAgreedOn} /></Field>
-            <Field label="Bắt đầu dạy"><input type="date" name="startOn" required defaultValue={assignment.lesson?.startOn} /></Field>
-            <Field label="Kết thúc dạy"><input type="date" name="endOn" defaultValue={assignment.lesson?.endOn} /></Field>
-            <Field label="Căn cứ thỏa thuận" wide><input name="basis" required defaultValue={assignment.lesson?.basis} /></Field>
+            <Field label="Ngày phụ huynh đồng ý"><input type="date" name="parentAgreedOn" required readOnly={needsLessonEnd} defaultValue={assignment.lesson?.parentAgreedOn} /></Field>
+            <Field label="Ngày gia sư đồng ý"><input type="date" name="tutorAgreedOn" required readOnly={needsLessonEnd} defaultValue={assignment.lesson?.tutorAgreedOn} /></Field>
+            <Field label="Bắt đầu dạy"><input type="date" name="startOn" required readOnly={needsLessonEnd} defaultValue={assignment.lesson?.startOn} /></Field>
+            <Field label="Kết thúc dạy"><input type="date" name="endOn" min={assignment.lesson?.startOn} required={needsLessonEnd} defaultValue={assignment.lesson?.endOn} /></Field>
+            <Field label="Căn cứ thỏa thuận" wide><input name="basis" required readOnly={needsLessonEnd} defaultValue={assignment.lesson?.basis} /></Field>
           </Form></details>}
         {!assignment.lesson && assignment.paymentStatus !== 'paid' && <Empty>Chờ hoàn tất bàn giao.</Empty>}
       </Panel>

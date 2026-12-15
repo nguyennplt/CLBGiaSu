@@ -58,7 +58,7 @@ export function paymentsRouter(database: Database) {
       staff ? null : database.receipts.findOne({ assignmentId: assignment._id, declarationId: { $type: 'string' } }, { projection: { _id: 1 } }),
     ]);
     if (staff) {
-      res.json({ assignment, history, declarations, receipts, refunds, canDownloadReceipt: receipts.some(receipt => receipt.declarationId) });
+      res.json({ assignment, history, declarations, receipts, refunds, canDownloadReceipt: assignment.paymentStatus === 'paid' && receipts.some(receipt => receipt.declarationId) });
       return;
     }
     const { _id, requestCode, subject, grade, tutorName, active, assignedAt, salary, feeRate, feeAmount, paymentStatus, cancellationReason } = assignment;
@@ -66,7 +66,7 @@ export function paymentsRouter(database: Database) {
       assignment: { _id, requestCode, subject, grade, tutorName, active, assignedAt, salary, feeRate, feeAmount, paymentStatus, cancellationReason },
       history: history.map(({ _id, from, to, at, actorId }) => ({ _id, from, to, at, actorName: actorId === user._id ? user.name : 'Thành viên CLB' })),
       declarations: declarations.map(({ reviewedBy: _reviewedBy, ...declaration }) => declaration),
-      receipts, refunds, canDownloadReceipt: Boolean(matchedReceipt),
+      receipts, refunds, canDownloadReceipt: assignment.paymentStatus === 'paid' && Boolean(matchedReceipt),
     });
   });
   router.get('/assignments/:id/contact', async (req, res) => {
@@ -108,6 +108,9 @@ export function paymentsRouter(database: Database) {
       if (existing && (existing.declarationId || (existing.assignmentId && existing.assignmentId !== assignment._id) || existing.amount !== data.amount)) {
         throw new HttpError(409, 'Khoản thu đã dùng hoặc không khớp số tiền/lần giao.');
       }
+      if (existing && data.paidOn && existing.paidOn !== data.paidOn) {
+        throw new HttpError(409, 'Ngày thực nhận không khớp với khoản thu trong sổ đối soát.');
+      }
       const otherReceipts = await database.receipts.find({ assignmentId: assignment._id, reference: { $ne: data.reference } }, { session }).toArray();
       const total = otherReceipts.reduce((sum, item) => sum + item.amount, data.amount);
       if (total < assignment.feeAmount) throw new HttpError(409, 'Tổng số tiền thực nhận chưa đủ phí đã chốt.');
@@ -146,7 +149,9 @@ export function paymentsRouter(database: Database) {
     const staff = actor(req, 'staff');
     const data = actualReceipt.parse(req.body);
     const receipt = newReceipt(data, staff);
-    const existing = await database.receipts.findOneAndUpdate({ reference: data.reference }, { $setOnInsert: receipt }, { upsert: true, returnDocument: 'before' });
+    const existing = await transact(database, session => database.receipts.findOneAndUpdate(
+      { reference: data.reference }, { $setOnInsert: receipt }, { upsert: true, returnDocument: 'before', session },
+    ));
     if (existing) {
       if (existing.amount !== data.amount || existing.paidOn !== data.paidOn) {
         throw new HttpError(409, 'Mã tham chiếu đã có số tiền hoặc ngày nhận khác. Vui lòng kiểm tra sổ đối soát.');
@@ -168,12 +173,27 @@ export function paymentsRouter(database: Database) {
     }));
   });
   router.get('/assignments/:id/receipt', async (req, res) => {
-    const { assignment } = await assignmentFor(database, req);
-    const receipt = requireValue(await database.receipts.findOne({ assignmentId: assignment._id, declarationId: { $type: 'string' } }),
-      404, 'Chưa có phiếu xác nhận thanh toán cho lần giao này.');
-    const rows = [ ['Mã khoản thu', receipt._id], ['Mã lớp', assignment.requestCode], ['Lần giao', assignment._id],
-      ['Gia sư', assignment.tutorName], ['Tham chiếu', receipt.reference], ['Số tiền thực nhận (VND)', String(receipt.amount)],
-      ['Ngày nhận', receipt.paidOn], ['Thời điểm xác nhận', receipt.reconciledAt?.toISOString() ?? ''], ['Người xác nhận', receipt.actorName] ];
+    const { assignment, receipt, additionalReceipts } = await transact(database, async session => {
+      const { assignment } = await assignmentFor(database, req, session);
+      const unavailable = 'Chưa có phiếu xác nhận thanh toán cho lần giao này.';
+      if (assignment.paymentStatus !== 'paid') throw new HttpError(404, unavailable);
+      const receipt = requireValue(await database.receipts.findOne(
+        { assignmentId: assignment._id, declarationId: { $type: 'string' } }, { session },
+      ), 404, unavailable);
+      const additionalReceipts = await database.receipts.find({
+        assignmentId: assignment._id, _id: { $ne: receipt._id }, includedInFee: true,
+      }, { session }).sort({ paidOn: 1, reference: 1 }).toArray();
+      return { assignment, receipt, additionalReceipts };
+    });
+    const total = additionalReceipts.reduce((sum, item) => sum + item.amount, receipt.amount);
+    const rows = [['Mã khoản thu', receipt._id], ['Mã lớp', assignment.requestCode], ['Lần giao', assignment._id],
+      ['Gia sư', assignment.tutorName], ['Tham chiếu', receipt.reference], ['Số tiền thực nhận (VND)', String(total)],
+      ['Ngày nhận', receipt.paidOn], ['Thời điểm xác nhận', receipt.reconciledAt?.toISOString() ?? ''], ['Người xác nhận', receipt.actorName]];
+    if (additionalReceipts.length) {
+      for (const item of [receipt, ...additionalReceipts]) {
+        rows.push(['Chi tiết khoản thu', `${item.reference} · ${item.paidOn} · ${item.amount} VND`]);
+      }
+    }
     res.attachment('phieu-xac-nhan-' + assignment.requestCode + '.txt').type('text/plain; charset=UTF-8')
       .send('\uFEFFPHIẾU XÁC NHẬN THANH TOÁN PHÍ NHẬN LỚP\n\n' + rows.map(([key, value]) => `${key}: ${value}`).join('\n') + '\n');
   });

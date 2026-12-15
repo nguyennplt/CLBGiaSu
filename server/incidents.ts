@@ -65,10 +65,24 @@ export function incidentsRouter(database: Database) {
       throw new HttpError(409, 'Mốc bắt đầu phải từ ngày cả hai bên đồng ý. Mốc kết thúc phải từ ngày bắt đầu.');
     }
     const _id = id.parse(req.params.id);
-    const result = await database.assignments.findOneAndUpdate({ _id, active: true, paymentStatus: 'paid', contactGrantedAt: { $exists: true },
-      $or: [{ lesson: { $exists: false } }, { 'lesson.startOn': input.startOn, 'lesson.parentAgreedOn': input.parentAgreedOn, 'lesson.tutorAgreedOn': input.tutorAgreedOn }] },
-    { $set: { lesson: { ...input, recordedBy: staff.name } } }, { returnDocument: 'after' });
-    res.json(requireValue(result, 409, 'Cần lần giao còn hiệu lực, đã bàn giao liên hệ và mốc xác nhận nhất quán.'));
+    res.json(await transact(database, async session => {
+      const { assignment } = await assignmentFor(database, req, session);
+      const existingDates = { 'lesson.startOn': input.startOn, 'lesson.parentAgreedOn': input.parentAgreedOn, 'lesson.tutorAgreedOn': input.tutorAgreedOn };
+      const filter = { _id, active: assignment.active, paymentStatus: 'paid', contactGrantedAt: { $exists: true } };
+      if (assignment.active) {
+        const endOn = input.endOn ?? assignment.lesson?.endOn;
+        const lesson = { ...input, ...(endOn && { endOn }), recordedBy: staff.name };
+        return requireValue(await database.assignments.findOneAndUpdate({
+          ...filter, $or: [{ lesson: { $exists: false } }, existingDates],
+        }, { $set: { lesson } }, { session, returnDocument: 'after' }), 409, 'Cần lần giao đã bàn giao liên hệ và mốc xác nhận nhất quán.');
+      }
+      // Cancellation can revoke contact before staff verify the final lesson date.
+      if (!input.endOn) throw new HttpError(409, 'Cần bổ sung ngày kết thúc dạy.');
+      return requireValue(await database.assignments.findOneAndUpdate({
+        ...filter, ...existingDates, cancelledAt: { $exists: true }, 'lesson.endOn': { $exists: false },
+      }, { $set: { 'lesson.endOn': input.endOn } }, { session, returnDocument: 'after' }),
+      409, 'Lần giao đã hủy chỉ được bổ sung ngày kết thúc còn thiếu khi các mốc đã lưu khớp.');
+    }));
   });
   router.post('/assignments/:id/refunds', async (req, res) => {
     actor(req, 'staff');
@@ -110,6 +124,13 @@ export function incidentsRouter(database: Database) {
     const _id = id.parse(req.params.id);
     const input = z.object({ reference, amount: money }).parse(req.body);
     res.json(await transact(database, async session => {
+      const previous = await database.refundDisbursements.findOne({ reference: input.reference }, { session });
+      if (previous) {
+        if (previous.refundId !== _id || previous.amount !== input.amount) {
+          throw new HttpError(409, 'Tham chiếu thực chi đã dùng cho giao dịch khác.');
+        }
+        return requireValue(await database.refundCases.findOne({ _id }, { session }), 409, 'Không tìm thấy hồ sơ của khoản thực chi.');
+      }
       const item = requireValue(await database.refundCases.findOne({ _id, status: 'authorized' }, { session }), 409, 'Hồ sơ chưa được duyệt hoặc đã chi đủ.');
       const receipt = requireValue(await database.receipts.findOne({ _id: item.receiptId }, { session }), 409, 'Thiếu khoản thu làm căn cứ.');
       const total = item.disbursed + input.amount;
