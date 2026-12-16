@@ -7,11 +7,12 @@
     "node": ">=24"
   },
   "scripts": {
+    "db:indexes": "node server/init-indexes.ts",
     "build": "tsc --noEmit && vite build",
     "dev": "vite --host 127.0.0.1",
     "server": "node --watch server/index.ts",
     "start": "node server/index.ts",
-    "demo": "npm run build && node server/index.ts",
+    "demo": "npm run build && node server/index.ts --demo",
     "test:e2e": "npm run build -- --outDir .playwright-web --emptyOutDir && playwright test"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "express-rate-limit": "^8.0.0",
     "helmet": "^8.0.0",
     "lucide-react": "^1.91.0",
+    "mongodb": "^7.10.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "write-excel-file": "^4.1.0",
