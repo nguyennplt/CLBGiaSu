@@ -1,3 +1,4 @@
+import { AccountIndexError, ensureAccountIndexes } from './account-indexes.ts';
 import { createRequire } from 'node:module';
 import type { Database, StoreSession } from './database.ts';
 import { tables } from './mapping.ts';
@@ -141,12 +142,12 @@ export function mappedCollection(table: Table, raw: Collection) {
 
 const databaseName = 'CLB_GIA_SU';
 const cluster = 'clbgiasu.2znds9w.mongodb.net';
-export async function connectMongo(): Promise<Database> {
+export async function connectMongo({ initialize = false } = {}): Promise<Database> {
   let uri = process.env.MONGODB_URI?.trim();
   const { MONGODB_USER: user, MONGODB_PASSWORD: password } = process.env;
   if (!uri && user && password) uri = 'mongodb+srv://' + encodeURIComponent(user) + ':' +
     encodeURIComponent(password) + '@' + cluster + '/?retryWrites=true&w=majority&appName=CLBGiaSu';
-  if (!uri || /[<>]/.test(uri)) throw new Error('Thiếu thông tin Atlas. Chạy CHAY-MONGODB.cmd hoặc cấu hình MONGODB_URI trong .env.');
+  if (!uri || /[<>]/.test(uri)) throw new Error('Thiếu cấu hình MongoDB hoặc còn giá trị mẫu. Tạo .env từ .env.example nếu chưa có, rồi điền MONGODB_URI. Xem README.md hoặc chạy npm run demo.');
   if (process.env.MONGODB_DB && process.env.MONGODB_DB !== databaseName) throw new Error('Tên CSDL phải là CLB_GIA_SU.');
   const require = createRequire(import.meta.url);
   let cleanup: (() => Promise<void>) | undefined;
@@ -160,7 +161,17 @@ export async function connectMongo(): Promise<Database> {
     await ping();
     const names = new Set((await db.listCollections({}, { nameOnly: true }).toArray()).map((row: Row) => row.name));
     const missing = Object.values(tables).filter(t => !names.has(t.collection));
-    if (missing.length) throw new MissingTables(missing.map(t => t.collection).join(', '));
+    if (initialize) {
+      for (const { collection } of missing) {
+        try {
+          await db.createCollection(collection);
+        } catch (error) {
+          // Another initializer may have created the same collection.
+          if ((error as { code?: number }).code !== 48) throw error;
+        }
+      }
+    } else if (missing.length) throw new MissingTables(missing.map(t => t.collection).join(', '));
+    await ensureAccountIndexes(db);
     await db.collection('TAI_KHOAN').findOne({}, { projection: { _id: 1 } });
     const collections = Object.fromEntries((Object.keys(tables) as Table[]).map(key =>
       [key, mappedCollection(key, db.collection(tables[key].collection))]));
@@ -176,11 +187,12 @@ export async function connectMongo(): Promise<Database> {
   } catch (error) {
     await cleanup?.().catch(() => undefined);
     const code = (error as { code?: string | number }).code;
-    if (error instanceof MissingTables) throw new Error('Không thấy các bảng trong CLB_GIA_SU: ' + error.message);
+    if (error instanceof AccountIndexError) throw error;
+    if (error instanceof MissingTables) throw new Error('Chạy npm run db:indexes để tạo các collection còn thiếu trong CLB_GIA_SU: ' + error.message);
     if (code === 'MODULE_NOT_FOUND') throw new Error('Thiếu thư viện MongoDB. Hãy chạy npm install.');
-    if (code === 18 || code === 8000) throw new Error('Atlas từ chối đăng nhập. Kiểm tra Database User và mật khẩu.');
+    if (code === 18 || code === 8000) throw new Error('MongoDB từ chối đăng nhập. Kiểm tra Database User và mật khẩu.');
     if (code === 13) throw new Error('Database User cần quyền readWrite trên CLB_GIA_SU.');
-    throw new Error('Không kết nối được Atlas. Kiểm tra mạng, IP Access List và cấu hình đăng nhập.');
+    throw new Error('Không kết nối được MongoDB. Kiểm tra MONGODB_URI, dịch vụ MongoDB trên máy hoặc IP Access List trên Atlas.');
   }
 }
 class MissingTables extends Error {}

@@ -7,11 +7,12 @@
     "node": ">=24"
   },
   "scripts": {
+    "db:indexes": "node server/init-indexes.ts",
     "build": "tsc --noEmit && vite build",
     "dev": "vite --host 127.0.0.1",
     "server": "node --watch server/index.ts",
     "start": "node server/index.ts",
-    "demo": "npm run build && node server/index.ts",
+    "demo": "npm run build && node server/index.ts --demo",
     "test:e2e": "npm run build -- --outDir .playwright-web --emptyOutDir && playwright test"
   },
   "dependencies": {
