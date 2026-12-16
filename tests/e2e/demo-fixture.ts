@@ -4,14 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { test as base } from '@playwright/test';
 import { createApp } from '../../server/app.ts';
 import { createMemoryDatabase, type Database } from '../../server/database.ts';
-import { seedDemo } from '../../server/seed.ts';
+import { seedBase } from '../../server/seed.ts';
 
 type TestDemo = { url: string; database: Database };
 
 export const test = base.extend<object, { demo: TestDemo }>({
   demo: [async ({}, use) => {
     const database = createMemoryDatabase();
-    await seedDemo(database);
+    await seedBase(database);
     const webRoot = fileURLToPath(new URL('../../.playwright-web/', import.meta.url));
     const server = createApp(database, { webRoot }).listen(0, '127.0.0.1');
     await once(server, 'listening');
