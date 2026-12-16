@@ -414,6 +414,8 @@ export function createMemoryDatabase() {
   return {
     ...cols,
     db: {
+      storage: 'memory' as 'memory' | 'mongodb',
+      name: undefined as string | undefined,
       async command() { return { ok: 1 }; },
     },
     client: {

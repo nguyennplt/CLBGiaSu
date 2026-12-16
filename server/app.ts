@@ -21,7 +21,7 @@ export function createApp(database: Database, { secure = false, webRoot }: { sec
   });
   app.get('/api/health', async (_req, res) => {
     await database.db.command();
-    res.json({ status: 'ok' });
+    res.json({ status: 'ok', storage: database.db.storage, database: database.db.name });
   });
   app.use('/api/auth', accountsRouter(database, secure));
   app.use('/api', profilesRouter(database), requestsRouter(database), paymentsRouter(database), incidentsRouter(database), reportsRouter(database));
@@ -37,7 +37,7 @@ export function createApp(database: Database, { secure = false, webRoot }: { sec
     else if (error instanceof ZodError) res.status(400).json({ error: 'Dữ liệu chưa hợp lệ.', fields: error.issues.map(issue => ({
       field: issue.path.join('.'), message: issue.message,
     })) });
-    else if (error instanceof DuplicateKeyError) res.status(409).json({ error: 'Dữ liệu này đã được ghi nhận. Hãy tải lại để kiểm tra.' });
+    else if (error instanceof DuplicateKeyError || error.code === 11000) res.status(409).json({ error: 'Dữ liệu này đã được ghi nhận. Hãy tải lại để kiểm tra.' });
     else if (error.status === 413) res.status(413).json({ error: 'Yêu cầu vượt dung lượng cho phép.' });
     else if (error.status === 400) res.status(400).json({ error: 'Định dạng JSON không hợp lệ.' });
     else {
