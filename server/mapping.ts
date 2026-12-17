@@ -9,7 +9,8 @@ export const tables = {
       "email": "THU_DIEN_TU",
       "phone": "SO_DIEN_THOAI",
       "passwordHash": "MAT_KHAU_BAM",
-      "locked": "BI_KHOA"
+      "locked": "BI_KHOA",
+      "createdAt": "NGAY_TAO"
     }
   },
   "sessions": {
@@ -65,7 +66,7 @@ export const tables = {
       "status": "TRANG_THAI",
       "version": "PHIEN_BAN",
       "activityVersion": "PHIEN_BAN_HOAT_DONG",
-      "createdAt": "TAO_LUC",
+      "createdAt": "NGAY_TAO",
       "updatedAt": "CAP_NHAT_LUC"
     }
   },
@@ -80,7 +81,7 @@ export const tables = {
       "tutorId": "MA_GIA_SU",
       "tutorName": "TEN_GIA_SU",
       "status": "TRANG_THAI",
-      "createdAt": "TAO_LUC",
+      "createdAt": "NGAY_TAO",
       "reviewedBy": "NGUOI_XET_DUYET",
       "reviewedAt": "XET_DUYET_LUC",
       "reason": "LY_DO"
@@ -159,7 +160,7 @@ export const tables = {
       "evidence.name": "TEN_TEP_MINH_CHUNG",
       "evidence.dataUrl": "DU_LIEU_MINH_CHUNG",
       "status": "TRANG_THAI",
-      "createdAt": "TAO_LUC",
+      "createdAt": "NGAY_TAO",
       "late": "KHAI_BAO_TRE",
       "reviewedBy": "NGUOI_XET_DUYET",
       "reviewedAt": "XET_DUYET_LUC",
@@ -210,7 +211,7 @@ export const tables = {
       "approved": "TIEN_DA_DUYET",
       "disbursed": "TIEN_DA_CHI",
       "status": "TRANG_THAI",
-      "createdAt": "TAO_LUC",
+      "createdAt": "NGAY_TAO",
       "decidedAt": "QUYET_DINH_LUC",
       "decidedBy": "NGUOI_QUYET_DINH"
     }
