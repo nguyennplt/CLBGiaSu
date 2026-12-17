@@ -26,7 +26,6 @@ interface Collection {
   aggregate(pipeline: Row[]): unknown;
 }
 
-// API identifiers are business keys (MA_*). The BSON _id stays private to MongoDB.
 export function mapping(table: Table) {
   const fields: Record<string, string> = tables[table].fields;
   const entries = Object.entries(fields);
@@ -104,7 +103,7 @@ export function mapping(table: Table) {
       Object.entries(expr).map(([k,v]) => [k, groupExpr(v)]));
     return expr;
   }
-  // The report's project and sort after grouping refer to result aliases.
+
   function pipeline(stages: Row[]) {
     return stages.map(stage => {
       if (stage.$match) return { $match: filter(stage.$match as Row) };
@@ -143,7 +142,6 @@ export function mappedCollection(table: Table, raw: Collection) {
   };
 }
 
-// Run explicitly through db:indexes, never on ordinary startup or in demo mode.
 export async function migrateCreationDates(db: import('mongodb').Db) {
   for (const { collection, fields } of Object.values(tables)) {
     if (!('createdAt' in fields) || fields.createdAt !== 'NGAY_TAO') continue;
@@ -185,7 +183,6 @@ export async function connectMongo({ initialize = false } = {}): Promise<Databas
         try {
           await db.createCollection(collection);
         } catch (error) {
-          // Another initializer may have created the same collection.
           if ((error as { code?: number }).code !== 48) throw error;
         }
       }

@@ -21,7 +21,7 @@ if (demo) {
   console.warn('DEMO · chỉ lưu trong RAM, không ghi lên Atlas.');
   await seedDemo(database);
 } else {
-  console.log('MongoDB · Đã kết nối CLB_GIA_SU, đủ 14 bộ sưu tập.');
+  console.log('MongoDB · Đã kết nối CLB_GIA_SU, đủ 14 bảng.');
 }
 if (process.argv.includes('--check')) {
   await database.client.close();
