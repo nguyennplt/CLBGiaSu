@@ -125,8 +125,13 @@ export function requestsRouter(database: Database) {
         'Chỉ sửa được đơn Nháp hoặc Chờ đăng tuyển.');
       const candidate = { ...request, ...input.fields };
       if (request.status === 'ready') requirePublishable(candidate);
-      await database.parents.updateOne({ _id: request.parentId }, { $set: input.parent }, { session });
-      return database.tutoringRequests.findOneAndUpdate({ _id }, { $set: { ...input.fields, updatedAt: new Date() } }, { session, returnDocument: 'after' });
+      const parent = await database.parents.updateOne({ _id: request.parentId }, { $set: input.parent }, { session });
+      if (!parent.matchedCount) throw new HttpError(409, 'Không tìm thấy thông tin phụ huynh của đơn.');
+      return requireValue(await database.tutoringRequests.findOneAndUpdate(
+        { _id, status: request.status, version: request.version },
+        { $set: { ...input.fields, updatedAt: new Date() } },
+        { session, returnDocument: 'after' },
+      ), 409, 'Đơn đã thay đổi. Vui lòng tải lại để kiểm tra.');
     });
     res.json(result);
   });
@@ -160,6 +165,9 @@ export function requestsRouter(database: Database) {
         'Hồ sơ gia sư cần được CLB duyệt trước khi ứng tuyển.');
       const request = requireValue(await database.tutoringRequests.findOneAndUpdate({ _id: requestId, status: 'recruiting' },
         { $inc: { activityVersion: 1 } }, { session }), 409, 'Lớp đã ngừng nhận ứng tuyển.');
+      // Chặn ứng tuyển trùng ngay trong transaction, kể cả khi MongoDB chưa có unique index.
+      const existing = await database.applications.findOne({ requestId, tutorId: tutor._id }, { session });
+      if (existing) throw new HttpError(409, 'Bạn đã ứng tuyển lớp này.');
       const next: Application = { _id: randomUUID(), requestId, requestCode: request.code, subject: request.subject, grade: request.grade,
         tutorId: tutor._id, tutorName: tutor.name, status: 'pending', createdAt: new Date() };
       await database.applications.insertOne(next, { session });
@@ -178,8 +186,9 @@ export function requestsRouter(database: Database) {
       const stillRecruiting = await database.tutoringRequests.updateOne({ _id: application.requestId, status: 'recruiting' },
         { $inc: { activityVersion: 1 } }, { session });
       if (!stillRecruiting.modifiedCount) throw new HttpError(409, 'Đơn đã ngừng tuyển.');
-      return database.applications.findOneAndUpdate({ _id, status: 'pending' },
-        { $set: { status: data.decision, reason: data.reason, reviewedBy: staff.name, reviewedAt: new Date() } }, { session, returnDocument: 'after' });
+      return requireValue(await database.applications.findOneAndUpdate({ _id, status: 'pending' },
+        { $set: { status: data.decision, reason: data.reason, reviewedBy: staff.name, reviewedAt: new Date() } },
+        { session, returnDocument: 'after' }), 409, 'Lượt ứng tuyển đã được xử lý.');
     }));
   });
   router.post('/requests/:id/assign', async (req, res) => {
@@ -190,7 +199,13 @@ export function requestsRouter(database: Database) {
       const request = requireValue(await database.tutoringRequests.findOne({ _id: requestId, status: 'recruiting' }, { session }), 409, 'Đơn đã ngừng tuyển.');
       const application = requireValue(await database.applications.findOne({ _id: data.applicationId, requestId, status: 'accepted' }, { session }),
         409, 'Cần chọn lượt ứng tuyển đã chấp thuận của đúng đơn.');
-      requireValue(await database.accounts.findOne({ _id: application.tutorId, locked: false }, { session }), 409, 'Tài khoản gia sư đang bị khóa.');
+      // RB1: Mỗi đơn chỉ có một lần giao lớp đang hiệu lực.
+      const activeAssignment = await database.assignments.findOne({ requestId, active: true }, { session });
+      if (activeAssignment) throw new HttpError(409, 'Lớp đã có gia sư được giao.');
+      requireValue(await database.accounts.findOne({ _id: application.tutorId, locked: false, role: 'tutor' }, { session }),
+        409, 'Tài khoản gia sư không tồn tại, bị khóa hoặc không hợp lệ.');
+      requireValue(await database.tutorProfiles.findOne({ _id: application.tutorId, status: 'approved' }, { session }),
+        409, 'Hồ sơ gia sư cần được CLB duyệt trước khi giao lớp.');
       const salary = requireValue(request.monthlySalary, 409, 'Đơn chưa có lương tháng.');
       const now = new Date();
       const assignment: Assignment = { _id: randomUUID(), requestId, requestCode: request.code, subject: request.subject, grade: request.grade,
@@ -207,3 +222,4 @@ export function requestsRouter(database: Database) {
   });
   return router;
 }
+
