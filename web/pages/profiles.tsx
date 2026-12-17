@@ -62,14 +62,17 @@ export function MyProfile() {
   const state = useResource<TutorProfile | null>('/profile');
   const profile = state.data;
   const [previewName, setPreviewName] = useState('');
-  const allowEvidenceUpload = !profile || Boolean(profile.requireEvidence);
+  const allowEvidenceUpload =
+    !profile ||
+    profile.status === 'rejected' ||
+    Boolean(profile.requireEvidence);
 
   return <><PageHead title="Hồ sơ gia sư" description="CLB xét hồ sơ trước khi bạn có thể ứng tuyển nhận lớp."
     action={profile && <Pill value={profile.status} />} />
     <Load error={state.error} pending={profile === undefined}>
       {profile && <ProfileStatusBanner profile={profile} />}
       {profile && <Panel title="Hồ sơ đã nộp"><Summary profile={profile} /></Panel>}
-      {(!profile || profile.status === 'changes') && <Panel title={profile ? (profile.requireEvidence ? 'Bổ sung hồ sơ và minh chứng' : 'Bổ sung thông tin hồ sơ') : 'Nộp hồ sơ'}>
+      {(!profile || profile.status === 'changes' || profile.status === 'rejected') && <Panel title={profile ? (profile.requireEvidence ? 'Bổ sung hồ sơ và minh chứng' : 'Bổ sung thông tin hồ sơ') : 'Nộp hồ sơ'}>
         <Form key={profile?.updatedAt ? String(profile.updatedAt) : 'new'} label="Gửi hồ sơ xét duyệt" submit={async data => {
           const uploaded = allowEvidenceUpload ? await attachment(data, 'file') : undefined;
           await api('/profile', 'PUT', {
