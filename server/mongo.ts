@@ -53,6 +53,9 @@ export function mapping(table: Table) {
   function decode(doc: Row | null) {
     if (!doc) return null;
     const out: Row = {};
+    if (fields.createdAt === 'NGAY_TAO' && !Object.hasOwn(doc, 'NGAY_TAO') && Object.hasOwn(doc, 'TAO_LUC')) {
+      out.createdAt = doc.TAO_LUC;
+    }
     for (const [path, name] of entries) {
       if (!Object.hasOwn(doc, name)) continue;
       const [key, child] = path.split('.');
@@ -140,6 +143,22 @@ export function mappedCollection(table: Table, raw: Collection) {
   };
 }
 
+// Run explicitly through db:indexes, never on ordinary startup or in demo mode.
+export async function migrateCreationDates(db: import('mongodb').Db) {
+  for (const { collection, fields } of Object.values(tables)) {
+    if (!('createdAt' in fields) || fields.createdAt !== 'NGAY_TAO') continue;
+    const records = db.collection(collection);
+    const result = await records.updateMany(
+      { TAO_LUC: { $exists: true }, NGAY_TAO: { $exists: false } },
+      { $rename: { TAO_LUC: 'NGAY_TAO' } },
+    );
+    if (result.modifiedCount) console.log(collection, 'đã đổi tên trường ngày tạo cho', result.modifiedCount, 'bản ghi.');
+    if (await records.findOne({ TAO_LUC: { $exists: true }, NGAY_TAO: { $exists: true } }, { projection: { _id: 1 } })) {
+      console.warn(collection, 'có bản ghi chứa cả TAO_LUC và NGAY_TAO. Giữ nguyên cả hai để kiểm tra.');
+    }
+  }
+}
+
 const databaseName = 'CLB_GIA_SU';
 const cluster = 'clbgiasu.2znds9w.mongodb.net';
 export async function connectMongo({ initialize = false } = {}): Promise<Database> {
@@ -172,6 +191,7 @@ export async function connectMongo({ initialize = false } = {}): Promise<Databas
       }
     } else if (missing.length) throw new MissingTables(missing.map(t => t.collection).join(', '));
     await ensureAccountIndexes(db);
+    if (initialize) await migrateCreationDates(db);
     await db.collection('TAI_KHOAN').findOne({}, { projection: { _id: 1 } });
     const collections = Object.fromEntries((Object.keys(tables) as Table[]).map(key =>
       [key, mappedCollection(key, db.collection(tables[key].collection))]));

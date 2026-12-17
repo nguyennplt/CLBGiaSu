@@ -9,6 +9,7 @@ export interface Account extends User {
   phone?: string;
   passwordHash: string;
   locked: boolean;
+  createdAt?: Date;
 }
 
 export interface SessionRecord {
