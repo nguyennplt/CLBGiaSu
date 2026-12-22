@@ -16,6 +16,11 @@ Chạy `npm.cmd run demo` rồi mở http://127.0.0.1:3000. Chế độ này dù
 
 ### Chạy với MongoDB
 
+**Chuẩn bị MongoDB lần đầu** — Chọn một trong hai cách dưới đây. Nếu đã có cụm Atlas của nhóm, bỏ qua bước tạo cụm và chuyển đến bước 1.
+
+- **MongoDB Atlas (nhóm sử dụng):** Đăng nhập [Atlas](https://cloud.mongodb.com/), tạo hoặc chọn dự án, mở **Clusters → Create**, chọn gói Free, đặt tên cụm và tạo cụm. Trong **Database & Network Access → Database Users**, tạo người dùng có quyền `readWrite` trên `CLB_GIA_SU`. Tại **IP Access List → Add IP Address**, thêm IP công khai của máy chạy ứng dụng và chờ trạng thái Active. Chọn **Connect → Drivers → Node.js** để lấy URI cho bước 2. Không cần cài MongoDB Server trên máy khi dùng Atlas.
+- **MongoDB trên Windows:** Tải bản MSI của [MongoDB Community Server](https://www.mongodb.com/try/download/community), chọn **Complete → Install MongoD as a Service → Install**. Mở `services.msc` và kiểm tra dịch vụ MongoDB ở trạng thái Running. Để chạy các nghiệp vụ dùng giao dịch nhiều tài liệu, [cấu hình replica set](https://www.mongodb.com/docs/manual/tutorial/convert-standalone-to-replica-set/) hoặc dùng Atlas.
+
 **1. Tạo tệp cấu hình** cùng cấp với `package.json`. Lệnh sau giữ nguyên tệp nếu bạn đã cấu hình trước đó.
 
 ```powershell
