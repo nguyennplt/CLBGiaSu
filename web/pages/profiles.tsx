@@ -1,24 +1,31 @@
+import { qualifications } from '../choices.ts';
+import { ChoiceField } from '../components/choice.tsx';
+import { TeachingSubjects } from '../components/teaching-subjects.tsx';
+import { DocumentRequests, Identity, readIdentity } from '../components/identity.tsx';
+import { TutorHistory, Warning } from '../components/incidents.tsx';
 import { AlertCircle, ArrowRight, CheckCircle2, Clock, FileCheck2, Upload, XCircle } from 'lucide-react';
 import { useState } from 'react';
-import { Action, api, attachment, Empty, EvidenceImage, Field, Form, Load, PageHead, Panel, Pill, showDate, str, useResource } from '../components/ui.tsx';
+import { api, attachment, Empty, EvidenceImage, Field, Form, Load, PageHead, Panel, Pill, showDate, str, useResource } from '../components/ui.tsx';
 import { Back } from './requests.tsx';
-import type { TutorProfile } from '../../shared/domain.ts';
+import { extendedApi, documentLabels, hasIdentity, type TutorProfile } from '../domain.ts';
 
 function Summary({ profile }: { profile: TutorProfile }) {
-  return <><dl className="data-grid info-grid">
+  return <><Identity profile={profile} /><div className="profile-summary"><dl className="data-grid info-grid">
     <div className="info-tile"><dt>Môn có thể dạy</dt><dd>{profile.subjects}</dd></div>
     <div className="info-tile"><dt>Trình độ</dt><dd>{profile.qualifications}</dd></div>
     <div className="info-tile wide"><dt>Kinh nghiệm</dt><dd>{profile.experience}</dd></div>
-    <div className="info-tile wide"><dt>Minh chứng</dt><dd>{profile.evidenceNote || 'Ảnh đính kèm'}</dd></div>
+    {(profile.evidenceNote || profile.evidence) && <div className="info-tile wide"><dt>Minh chứng chuyên môn</dt><dd>{profile.evidenceNote || 'Ảnh đính kèm'}</dd></div>}
     {profile.reviewedBy && <div className="info-tile"><dt>Người và ngày xét</dt><dd>{profile.reviewedBy} · {showDate(profile.reviewedAt)}</dd></div>}
     {profile.reason && <div className="info-tile wide"><dt>Phản hồi của CLB</dt><dd>{profile.reason}</dd></div>}
-    {profile.status === 'changes' && <div className="info-tile wide">
+    {!!profile.requestedDocuments?.length && <div className="info-tile wide"><dt>Giấy tờ cần bổ sung</dt>
+      <dd>{profile.requestedDocuments.map(key => documentLabels[key]).join(', ')}</dd></div>}
+    {profile.status === 'changes' && profile.requireEvidence && <div className="info-tile wide">
       <dt>Nộp bổ sung minh chứng</dt>
       <dd>{profile.requireEvidence
         ? (profile.evidenceRequestNote ? `Có yêu cầu · ${profile.evidenceRequestNote}` : 'Có yêu cầu nộp bổ sung minh chứng')
         : 'Không yêu cầu nộp thêm minh chứng (chỉ cập nhật thông tin)'}</dd>
     </div>}
-  </dl><EvidenceImage file={profile.evidence} /></>;
+  </dl><EvidenceImage file={profile.evidence} /></div></>;
 }
 
 function ProfileStatusBanner({ profile }: { profile: TutorProfile }) {
@@ -39,6 +46,7 @@ function ProfileStatusBanner({ profile }: { profile: TutorProfile }) {
       <AlertCircle size={20} aria-hidden="true" />
       <div className="status-callout-body">
         <strong>{profile.requireEvidence ? 'CLB yêu cầu bổ sung hồ sơ và minh chứng' : 'CLB yêu cầu bổ sung thông tin hồ sơ'}</strong>
+        {!!profile.requestedDocuments?.length && <p>Ảnh cần tải lại: {profile.requestedDocuments.map(key => documentLabels[key]).join(', ')}</p>}
         {profile.reason && <p>Phản hồi từ CLB: {profile.reason}</p>}
         {profile.requireEvidence && <p className="evidence-req-note">
           <Upload size={15} aria-hidden="true" />
@@ -67,28 +75,40 @@ export function MyProfile() {
     profile.status === 'rejected' ||
     Boolean(profile.requireEvidence);
 
-  return <><PageHead title="Hồ sơ gia sư" description="CLB xét hồ sơ trước khi bạn có thể ứng tuyển nhận lớp."
+  return <><PageHead title="Hồ sơ gia sư" description="CLB chỉ tiếp nhận sinh viên Trường Đại học Sư phạm TP.HCM (HCMUE)."
     action={profile && <Pill value={profile.status} />} />
     <Load error={state.error} pending={profile === undefined}>
       {profile && <ProfileStatusBanner profile={profile} />}
-      {profile && <Panel title="Hồ sơ đã nộp"><Summary profile={profile} /></Panel>}
+      {profile && profile.status !== 'changes' && profile.status !== 'rejected' && <Panel title="Hồ sơ đã nộp"><Summary profile={profile} /></Panel>}
       {(!profile || profile.status === 'changes' || profile.status === 'rejected') && <Panel title={profile ? (profile.requireEvidence ? 'Bổ sung hồ sơ và minh chứng' : 'Bổ sung thông tin hồ sơ') : 'Nộp hồ sơ'}>
         <Form key={profile?.updatedAt ? String(profile.updatedAt) : 'new'} label="Gửi hồ sơ xét duyệt" submit={async data => {
           const uploaded = allowEvidenceUpload ? await attachment(data, 'file') : undefined;
           await api('/profile', 'PUT', {
+            ...(extendedApi ? await readIdentity(data) : {}),
             subjects: str(data, 'subjects'),
             qualifications: str(data, 'qualifications'),
             experience: str(data, 'experience'),
             evidenceNote: allowEvidenceUpload ? str(data, 'evidenceNote') : (profile?.evidenceNote ?? ''),
-            evidence: allowEvidenceUpload ? (uploaded ?? (profile?.requireEvidence ? undefined : profile?.evidence)) : profile?.evidence,
+            evidence: uploaded,
           });
           setPreviewName('');
           state.refresh();
         }}>
-          <Field label="Môn có thể dạy"><input required name="subjects" defaultValue={profile?.subjects} /></Field>
-          <Field label="Trình độ"><input required name="qualifications" defaultValue={profile?.qualifications} /></Field>
+          {extendedApi ? <Identity profile={profile ?? undefined} editing /> : allowEvidenceUpload &&
+            <details className="wide">
+              <summary>Xem trước phần xác minh sinh viên HCMUE</summary>
+              <p className="notice warn">Máy chủ chưa hỗ trợ lưu giấy tờ. Chỉ dùng ảnh mẫu để xem thử.</p>
+              <Identity editing />
+            </details>}
+          <h3 className="wide teaching-heading">Thông tin giảng dạy</h3>
+          <TeachingSubjects initial={profile?.subjects} />
+          <ChoiceField label="Trình độ" name="qualifications" placeholder="Chọn năm học" options={qualifications}
+            required maxLength={300} defaultValue={profile?.qualifications} />
           <Field label="Kinh nghiệm" wide><textarea name="experience" required rows={3} defaultValue={profile?.experience} /></Field>
-          {allowEvidenceUpload ? <div className={'wide ' + (profile?.requireEvidence ? 'evidence-upload-box' : 'evidence-fields')}>
+          {allowEvidenceUpload ? <details className="wide" open={!profile || !!profile.requireEvidence}>
+            <summary>Minh chứng chuyên môn{!profile?.requireEvidence && (extendedApi || profile ? ' (không bắt buộc)' : ' (cần tải ảnh)')}</summary>
+            {profile?.evidence && <EvidenceImage file={profile.evidence} />}
+            <div className={'wide ' + (profile?.requireEvidence ? 'evidence-upload-box' : 'evidence-fields')}>
             {profile?.requireEvidence && <div className="evidence-upload-head">
               <Upload size={17} aria-hidden="true" />
               <div>
@@ -98,36 +118,47 @@ export function MyProfile() {
             </div>}
             <Field label={profile?.requireEvidence ? 'Mô tả minh chứng bổ sung' : 'Mô tả minh chứng'} wide>
               <textarea name="evidenceNote" rows={2} defaultValue={profile?.evidenceNote}
-                placeholder={profile?.evidenceRequestNote || 'VD: Ảnh thẻ sinh viên, bảng điểm, chứng chỉ ngoại ngữ…'} />
+                placeholder={profile?.evidenceRequestNote || 'Ví dụ: Bảng điểm, chứng chỉ ngoại ngữ…'} />
             </Field>
             <Field label={profile?.requireEvidence ? 'Ảnh minh chứng bổ sung (tối đa 512 KB)' : 'Ảnh minh chứng (tối đa 512 KB)'} wide>
-              <input type="file" name="file" accept="image/png,image/jpeg,image/webp"
+              <input type="file" name="file" required={!extendedApi && !profile} accept="image/png,image/jpeg,image/webp"
                 onChange={event => setPreviewName(event.target.files?.[0]?.name ?? '')} />
               {previewName && <small className="file-picked"><FileCheck2 size={14} aria-hidden="true" /> Đã chọn: {previewName}</small>}
             </Field>
-          </div> : <div className="wide notice evidence-locked-note">
+          </div></details> : <div className="wide notice evidence-locked-note">
             <FileCheck2 size={17} aria-hidden="true" />
-            <span>CLB không yêu cầu nộp thêm minh chứng cho lần bổ sung này; minh chứng bạn đã gửi trước đó sẽ được giữ nguyên.</span>
+            <span>CLB không yêu cầu nộp thêm minh chứng chuyên môn. Minh chứng cũ được giữ nguyên.</span>
           </div>}
         </Form>
       </Panel>}
     </Load></>;
 }
 
-export function ProfileList({ open, pendingOnly, showAll }: { open: (id: string) => void; pendingOnly?: boolean; showAll?: () => void }) {
-  const state = useResource<TutorProfile[]>('/profiles');
-  const rows = pendingOnly ? state.data?.filter(profile => profile.status === 'pending') : state.data;
+export function ProfileList({ open, pendingOnly, showAll, flaggedOnly, setFlaggedOnly }: {
+  open: (id: string, alertsOnly?: boolean) => void; pendingOnly?: boolean; showAll?: () => void;
+  flaggedOnly: boolean; setFlaggedOnly: (value: boolean) => void;
+}) {
+  const state = useResource<Array<TutorProfile & { warningCount?: number }>>('/profiles');
+  const profiles = (state.data ?? []).filter(profile => !pendingOnly || profile.status === 'pending');
+  const flagged = profiles.filter(profile => (profile.warningCount ?? 0) > 0);
+  const rows = flaggedOnly ? flagged : profiles;
   return <><PageHead title={pendingOnly ? 'Hồ sơ chờ duyệt' : 'Hồ sơ gia sư'} description="Kiểm tra hồ sơ và minh chứng trước khi duyệt quyền ứng tuyển."
     action={pendingOnly && <button className="button secondary" onClick={showAll}>Xem tất cả hồ sơ</button>} />
-    <Panel title="Danh sách hồ sơ" action={rows && <span className="count">{rows.length} hồ sơ</span>}><Load pending={state.data === undefined} error={state.error}>
-      {rows?.length ? <div className="table-wrap"><table><thead><tr><th>Gia sư</th><th>Môn học</th><th>Ngày gửi</th><th>Trạng thái</th><th><span className="sr-only">Thao tác</span></th></tr></thead>
-        <tbody>{rows.map(item => <tr key={item._id}><td><strong>{item.name}</strong></td><td>{item.subjects}</td><td className="nowrap">{showDate(item.updatedAt)}</td>
+    <Panel title="Danh sách hồ sơ"><Load pending={state.data === undefined} error={state.error}>
+      <div className="case-filters">
+        <button className="button secondary" aria-pressed={!flaggedOnly} onClick={() => setFlaggedOnly(false)}>Tất cả · {profiles.length}</button>
+        {(extendedApi || profiles.some(item => item.warningCount != null)) && <button className="case-badge" aria-pressed={flaggedOnly} onClick={() => setFlaggedOnly(true)}>Cần lưu ý · {flagged.length}</button>}
+      </div>
+      {rows.length ? <div className="table-wrap"><table><thead><tr><th>Gia sư</th><th>Môn học</th><th>Ngày gửi</th><th>Trạng thái</th><th><span className="sr-only">Thao tác</span></th></tr></thead>
+        <tbody>{rows.map(item => <tr key={item._id}><td><div className="case-identity">
+          <strong>{item.name}</strong><Warning count={item.warningCount ?? 0} onClick={() => open(item._id, true)} />
+        </div>{item.studentId && <small className="code-inline">MSSV {item.studentId}</small>}</td><td>{item.subjects}</td><td className="nowrap">{showDate(item.updatedAt)}</td>
           <td><Pill value={item.status} /></td><td><button className="button text" onClick={() => open(item._id)}>Xem hồ sơ <ArrowRight size={15} aria-hidden="true" /></button></td></tr>)}</tbody></table></div>
-        : <Empty>{pendingOnly ? 'Không có hồ sơ đang chờ duyệt.' : 'Chưa có hồ sơ nào được nộp.'}</Empty>}
+        : <Empty>{flaggedOnly ? 'Không có gia sư cần lưu ý.' : pendingOnly ? 'Không có hồ sơ đang chờ duyệt.' : 'Chưa có hồ sơ nào được nộp.'}</Empty>}
     </Load></Panel></>;
 }
 
-export function ProfileView({ id, back }: { id: string; back: () => void }) {
+export function ProfileView({ id, back, alertsOnly, openAssignment }: { id: string; back: () => void; alertsOnly: boolean; openAssignment: (id: string) => void }) {
   const state = useResource<TutorProfile>('/profiles/' + id);
   const profile = state.data;
   const [decision, setDecision] = useState<'changes' | 'rejected'>('changes');
@@ -137,14 +168,20 @@ export function ProfileView({ id, back }: { id: string; back: () => void }) {
     {profile && <><PageHead title={profile.name} description="Hồ sơ gia sư" action={<Pill value={profile.status} />} />
       <Panel title="Thông tin và minh chứng"><Summary profile={profile} /></Panel>
       {profile.status === 'pending' && <Panel title="Quyết định xét duyệt">
-        <Action run={async () => {
-          await api('/profiles/' + id + '/review', 'POST', { decision: 'approved' }); state.refresh();
-        }}>Duyệt hồ sơ</Action>
+        {!extendedApi || hasIdentity(profile) ? <Form label="Duyệt hồ sơ" submit={async () => {
+          await api('/profiles/' + id + '/review', 'POST', { decision: 'approved', studentVerified: extendedApi || undefined });
+          state.refresh();
+        }}>
+          {extendedApi && <label className="wide check verify-hcmue"><input type="checkbox" required name="studentVerified" />
+            Đã đối chiếu Căn cước, MSSV và thẻ sinh viên, xác nhận gia sư là sinh viên HCMUE.
+          </label>}
+        </Form> : <p className="notice warn">Chưa đủ thông tin xác minh sinh viên HCMUE. Hãy yêu cầu gia sư bổ sung trước khi duyệt.</p>}
         <details><summary>Yêu cầu bổ sung hoặc từ chối</summary>
           <Form label="Lưu quyết định" submit={async data => {
             const selected = str(data, 'decision') as 'changes' | 'rejected';
             await api('/profiles/' + id + '/review', 'POST', {
               decision: selected,
+              requestedDocuments: !extendedApi ? undefined : selected === 'changes' ? data.getAll('requestedDocuments') : [],
               reason: str(data, 'reason'),
               requireEvidence: selected === 'changes' ? requireEvidence : false,
               evidenceRequestNote: selected === 'changes' && requireEvidence ? str(data, 'evidenceRequestNote') : '',
@@ -161,10 +198,11 @@ export function ProfileView({ id, back }: { id: string; back: () => void }) {
               <textarea name="reason" required rows={2} placeholder={decision === 'changes' ? 'Nêu rõ thông tin hoặc minh chứng cần gia sư bổ sung…' : 'Nêu rõ lý do từ chối hồ sơ…'} />
             </Field>
             {decision === 'changes' && <>
+              {extendedApi && <DocumentRequests />}
               <div className="wide switch-card">
                 <div className="switch-copy">
                   <span id="evidence-switch-label">Cho phép gia sư nộp bổ sung minh chứng</span>
-                  <small>Bật công tắc này nếu cần gia sư tải ảnh hoặc cập nhật thêm minh chứng (thẻ sinh viên, bảng điểm, chứng chỉ…).</small>
+                  <small>Dùng cho minh chứng chuyên môn như bảng điểm, chứng chỉ ngoại ngữ.</small>
                 </div>
                 <button
                   type="button"
@@ -178,12 +216,13 @@ export function ProfileView({ id, back }: { id: string; back: () => void }) {
                 </button>
               </div>
               {requireEvidence && <Field label="Minh chứng cần bổ sung (tuỳ chọn)" wide>
-                <input name="evidenceRequestNote" placeholder="VD: Ảnh thẻ sinh viên HCMUE mặt trước, chứng chỉ IELTS…" />
+                <input name="evidenceRequestNote" placeholder="Ví dụ: Chứng chỉ IELTS…" />
               </Field>}
             </>}
           </Form>
         </details>
       </Panel>}
+      <TutorHistory id={id} tutorName={profile.name} alertsOnly={alertsOnly} openAssignment={openAssignment} />
     </>}
   </Load></>;
 }

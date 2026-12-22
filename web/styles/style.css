@@ -953,8 +953,17 @@ p+* {
 .action-dialog > p {
   margin: 0;
 }
-.dialog-cancel {
-  justify-self: end;
+.action-dialog .form-actions {
+  justify-content: flex-end;
+}
+.action-dialog .form-actions .notice {
+  flex-basis: 100%;
+}
+@media (max-width: 370px) {
+  .action-dialog .form-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Reports stats */
@@ -1078,6 +1087,11 @@ td:last-child {
 }
 .filters .field {
   flex: 1 1 150px;
+}
+.filters:has(.choice-custom) .field { align-self: flex-start; }
+.filters:has(.choice-custom) .filter-actions { align-self: flex-start; margin-top: calc(.85rem * 1.5 + 6px); }
+@media (max-width: 970px) {
+  .filters:has(.choice-custom) .filter-actions { margin-top: 0; }
 }
 .filter-actions {
   display: flex;

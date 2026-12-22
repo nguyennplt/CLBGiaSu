@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { Application, AssignmentSummary, StaffOverviewData, TutorProfile, User } from '../shared/domain.ts';
+import { documentLabels } from './domain.ts';
+import type { Application, AssignmentSummary, StaffOverviewData, TutorProfile, User } from './domain.ts';
 import { AssignmentList, AssignmentView } from './pages/assignments.tsx';
 import { MyProfile, ProfileList, ProfileView } from './pages/profiles.tsx';
 import { Finance, Reports } from './pages/reports.tsx';
@@ -22,7 +23,7 @@ import './styles/catalog.css';
 type Page = 'saved' | 'overview' | 'requests' | 'profiles' | 'profile' | 'assignments' | 'applications' | 'finance' | 'reports';
 type View = Page | 'request-view' | 'profile-view' | 'assignment-view';
 type Context = 'new' | 'pending' | 'reviewing' | 'recruiting' | 'assigned';
-interface Screen { view: View; id?: string; context?: Context }
+interface Screen { view: View; id?: string; context?: Context; quickFilter?: boolean; alertsOnly?: boolean; candidateFilter?: string }
 
 const menu = {
   staff: [ ['overview', 'Tổng quan', LayoutDashboard], ['requests', 'Đơn tìm gia sư', ClipboardList], ['profiles', 'Hồ sơ gia sư', FileUser],
@@ -81,7 +82,7 @@ function Auth({ register, login, back, home, forApplication }: {
   </main>;
 }
 
-function StaffOverview({ open, go }: { open: (id: string) => void; go: (page: Page, context?: Context) => void }) {
+function StaffOverview({ open, go }: { open: (id: string, candidateFilter?: string) => void; go: (page: Page, context?: Context) => void }) {
   const state = useResource<StaffOverviewData>('/overview');
   const counts = state.data?.counts;
   return <>
@@ -122,7 +123,7 @@ function StaffOverview({ open, go }: { open: (id: string) => void; go: (page: Pa
 }
 
 function TutorOverview({ user, go }: { user: User; go: (page: Page) => void }) {
-  const profile = useResource<TutorProfile | null>('/profile');
+  const profile = useResource<TutorProfile | null>('/profile?summary=1');
   const applications = useResource<Application[]>('/applications');
   const assignments = useResource<AssignmentSummary[]>('/assignments');
   const savedCount = useSavedCount();
@@ -146,6 +147,7 @@ function TutorOverview({ user, go }: { user: User; go: (page: Page) => void }) {
       <div className="profile-alert-body">
         <strong>{profile.data.requireEvidence ? 'CLB yêu cầu bổ sung hồ sơ và minh chứng' : 'CLB yêu cầu bổ sung thông tin hồ sơ'}</strong>
         {profile.data.reason && <p>Nội dung yêu cầu: {profile.data.reason}</p>}
+        {!!profile.data.requestedDocuments?.length && <p>Ảnh cần tải lại: {profile.data.requestedDocuments.map(key => documentLabels[key]).join(', ')}</p>}
         {profile.data.requireEvidence && <p className="evidence-req-note">
           {profile.data.evidenceRequestNote ? `Minh chứng cần bổ sung: ${profile.data.evidenceRequestNote}` : 'CLB đã mở mục tải ảnh minh chứng bổ sung trong Hồ sơ gia sư.'}
         </p>}
@@ -216,11 +218,18 @@ function Workspace({ user, logout, initialRequestId }: {
     : [{ view: 'overview' }]);
   const current = history.at(-1)!;
   const section = current.view === 'request-view' ? (history.at(-2)?.view === 'saved' ? 'saved' : 'requests') : current.view === 'profile-view' ? 'profiles' : current.view === 'assignment-view' ? 'assignments' : current.view;
-  const route = (view: View, id: string) => { setHistory(before => [...before, { view, id }]); window.scrollTo(0, 0); };
+  const route = (view: View, id: string, candidateFilter?: string) => { setHistory(before => [...before, { view, id, candidateFilter }]); window.scrollTo(0, 0); };
   const go = (view: Page, context?: Context) => { setHistory([{ view, context }]); window.scrollTo(0, 0); };
   const back = () => { setHistory(before => before.length > 1 ? before.slice(0, -1) : [{ view: section }]); window.scrollTo(0, 0); };
-  const open = (id: string) => route('request-view', id);
-  const openProfile = (id: string) => route('profile-view', id);
+  const open = (id: string, candidateFilter?: string) => route('request-view', id, candidateFilter);
+  const setQuickFilter = (quickFilter: boolean) => setHistory(before => [
+    ...before.slice(0, -1), { ...before.at(-1)!, quickFilter },
+  ]);
+  const openProfile = (id: string, alertsOnly = false, candidateFilter?: string) => {
+    setHistory(before => [...before.slice(0, -1), { ...before.at(-1)!, candidateFilter },
+      { view: 'profile-view', id, alertsOnly }]);
+    window.scrollTo(0, 0);
+  };
   const openAssignment = (id: string) => route('assignment-view', id);
   const activeTitle = menu[user.role].find(item => item[0] === section)?.[1];
 
@@ -258,12 +267,12 @@ function Workspace({ user, logout, initialRequestId }: {
       {current.view === 'overview' && (user.role === 'staff' ? <StaffOverview open={open} go={go} /> : <TutorOverview user={user} go={go} />)}
       {(current.view === 'saved' || (current.view === 'requests' && user.role === 'tutor')) &&
         <Catalog open={open} savedOnly={current.view === 'saved'} />}
-      {current.view === 'requests' && user.role === 'staff' && <RequestList open={open} initialCreate={current.context === 'new'}
+      {current.view === 'requests' && user.role === 'staff' && <RequestList open={open} waitingOnly={!!current.quickFilter} setWaitingOnly={setQuickFilter} initialCreate={current.context === 'new'}
         initialStatus={current.context === 'recruiting' || current.context === 'assigned' ? current.context : ''} />}
-      {current.view === 'request-view' && <RequestView user={user} id={current.id!} back={back} openAssignment={openAssignment} openProfile={openProfile} />}
+      {current.view === 'request-view' && <RequestView candidateFilter={current.candidateFilter} user={user} id={current.id!} back={back} openAssignment={openAssignment} openProfile={openProfile} />}
       {current.view === 'profile' && <MyProfile />}
-      {current.view === 'profiles' && <ProfileList open={openProfile} pendingOnly={current.context === 'pending'} showAll={() => go('profiles')} />}
-      {current.view === 'profile-view' && <ProfileView id={current.id!} back={back} />}
+      {current.view === 'profiles' && <ProfileList open={openProfile} flaggedOnly={!!current.quickFilter} setFlaggedOnly={setQuickFilter} pendingOnly={current.context === 'pending'} showAll={() => go('profiles')} />}
+      {current.view === 'profile-view' && <ProfileView openAssignment={openAssignment} alertsOnly={!!current.alertsOnly} id={current.id!} back={back} />}
       {current.view === 'applications' && <Applications />}
       {current.view === 'assignments' && <AssignmentList user={user} open={openAssignment} reviewingOnly={current.context === 'reviewing'} showAll={() => go('assignments')} />}
       {current.view === 'assignment-view' && <AssignmentView id={current.id!} user={user} back={back} />}

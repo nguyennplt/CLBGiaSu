@@ -1,43 +1,52 @@
+import { areas, grades, isOtherGrade, isOtherArea, subjects, isOtherSubject, normalizeChoice, matchesSubject } from '../choices.ts';
 import { useState } from 'react';
 import { ArrowRight, ArrowUpDown, BookOpen, Bookmark, CalendarDays, ChevronDown, GraduationCap,
   LayoutGrid, List, MapPin, Monitor, RotateCcw, Search, X } from 'lucide-react';
-import type { PublicClass } from '../../shared/domain.ts';
+import type { PublicClass } from '../domain.ts';
 import { Banner, readSavedClassIds, savedClassesEvent, savedClassesKey, subjectStyle } from '../components/club.tsx';
 import { useResource, vnd } from '../components/ui.tsx';
 
-const noFilters = { subject: '', grade: '', area: '', mode: '' };
+const noFilters = { subject: '', grade: '', area: '', mode: '', keyword: false };
 
 function ClassFilters({ classes, activeFilters, apply }: {
   classes: PublicClass[];
   activeFilters: typeof noFilters;
   apply: (filters: typeof noFilters) => void;
 }) {
+  const [subject, setSubject] = useState('');
+  const [mode, setMode] = useState('');
+  const other = subject === '__other__';
   function options(key: 'subject' | 'grade' | 'area') {
-    return [...new Set(classes.map(item => item[key]).filter(Boolean))]
+    const choices = { subject: subjects, grade: grades, area: areas }[key];
+    return [...new Set(classes.map(item => key === 'area' && item.mode === 'online' ? '' : normalizeChoice(item[key] ?? '', choices)).filter(value => value && (key !== 'area' || areas.includes(value)) && (key !== 'grade' || !isOtherGrade(value))))]
       .sort((a, b) => a!.localeCompare(b!, 'vi', { numeric: true }))
       .map(value => <option key={value} value={value}>{value}</option>);
   }
-  return <form id="class-search" className="class-filters" aria-label="Lọc lớp" onReset={() => apply(noFilters)} onSubmit={event => {
+  return <form id="class-search" className="class-filters" aria-label="Lọc lớp" onReset={() => { setSubject(''); setMode(''); apply(noFilters); }} onSubmit={event => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    apply({ ...noFilters, ...Object.fromEntries(data), subject: String(data.get('subject') ?? '').trim() });
+    apply({ ...noFilters, ...Object.fromEntries(data), keyword: other, subject: String(data.get('subject') ?? '').trim() });
   }}>
-    <label data-active={activeFilters.subject ? 'true' : undefined}><BookOpen /><span>Môn học</span>
-      <input name="subject" list="subjects" placeholder="Tất cả môn học" autoComplete="off" />
-      <datalist id="subjects">{options('subject')}</datalist><ChevronDown />
+    <label data-active={activeFilters.subject || activeFilters.keyword ? 'true' : undefined}><BookOpen /><span>Môn học</span>
+      <select name={other ? undefined : 'subject'} value={subject} onChange={e => setSubject(e.target.value)}>
+        <option value="">Tất cả môn học</option>{options('subject')}<option value="__other__">Khác</option>
+      </select><ChevronDown />
     </label>
     <label data-active={activeFilters.grade ? 'true' : undefined}><GraduationCap /><span>Khối lớp</span>
-      <select name="grade"><option value="">Tất cả khối lớp</option>{options('grade')}</select><ChevronDown />
+      <select name="grade" aria-label="Khối lớp"><option value="">Tất cả khối lớp</option>{options('grade')}{classes.some(item => isOtherGrade(item.grade)) && <option value="__other__">Khác</option>}</select><ChevronDown />
     </label>
     <label data-active={activeFilters.area ? 'true' : undefined}><MapPin /><span>Khu vực</span>
-      <select name="area"><option value="">Tất cả khu vực</option>{options('area')}</select><ChevronDown />
+      <select name="area" aria-label="Khu vực" key={mode === 'online' ? 'online' : 'local'} disabled={mode === 'online'}><option value="">Tất cả khu vực</option>{options('area')}{classes.some(item => item.mode !== 'online' && isOtherArea(item.area)) && <option value="__other__">Khác</option>}</select><ChevronDown />
     </label>
     <label data-active={activeFilters.mode ? 'true' : undefined}><Monitor /><span>Hình thức</span>
-      <select name="mode"><option value="">Tất cả hình thức</option>
+      <select name="mode" value={mode} onChange={e => setMode(e.target.value)}><option value="">Tất cả hình thức</option>
         <option value="onsite">Trực tiếp</option><option value="online">Trực tuyến</option>
       </select><ChevronDown />
     </label>
     <button className="button primary" aria-label="Lọc" title="Tìm lớp"><Search size={19} /> Tìm lớp</button>
+    {other && <div className="catalog-custom">
+      <input type="search" name="subject" aria-label="Tìm môn khác" placeholder="Để trống để xem tất cả môn khác" maxLength={120} />
+    </div>}
   </form>;
 }
 
@@ -56,7 +65,7 @@ function ClassCard({ item, saved, toggle, open }: {
         title={saved ? 'Bỏ lưu lớp' : 'Lưu lớp trên trình duyệt này'}><Bookmark fill={saved ? 'currentColor' : 'none'} /></button>
     </div>
     <div className="class-info">
-      <div><MapPin /><span>{item.area || 'Chưa cập nhật khu vực'}</span>
+      <div><MapPin /><span>{item.mode === 'online' ? 'Toàn quốc' : item.area || 'Chưa cập nhật khu vực'}</span>
         {item.mode && <span className={'mode ' + item.mode}>{item.mode === 'online' ? 'Trực tuyến' : 'Trực tiếp'}</span>}
       </div>
       <div><CalendarDays /><span>{item.schedule || 'Lịch học trao đổi sau'}</span></div>
@@ -70,14 +79,10 @@ function ClassCard({ item, saved, toggle, open }: {
   </li>;
 }
 
-function normalize(text: string) {
-  return text.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd');
-}
-
 export function Catalog({ guest = false, savedOnly = false, open }: {
   guest?: boolean; savedOnly?: boolean; open: (id: string) => void;
 }) {
-  const { data, error, refresh } = useResource<PublicClass[]>(guest ? '/public/requests' : '/requests');
+  const { data, error, refresh } = useResource<PublicClass[]>(guest ? '/public/requests' : '/requests', true);
   const [saved, setSaved] = useState(readSavedClassIds);
   const [storageError, setStorageError] = useState(false);
   const [filters, setFilters] = useState(noFilters);
@@ -85,8 +90,10 @@ export function Catalog({ guest = false, savedOnly = false, open }: {
   const [list, setList] = useState(false);
   const filtered = Object.values(filters).some(Boolean);
   const classes = (data ?? []).filter(item => !savedOnly || saved.includes(item._id));
-  const results = classes.filter(item => normalize(item.subject).includes(normalize(filters.subject))
-    && (!filters.grade || item.grade === filters.grade) && (!filters.area || item.area === filters.area)
+  const results = classes.filter(item => (filters.keyword
+    ? (filters.subject ? matchesSubject(item.subject, filters.subject) : isOtherSubject(item.subject))
+    : !filters.subject || normalizeChoice(item.subject, subjects) === filters.subject)
+    && (!filters.grade || (filters.grade === '__other__' ? isOtherGrade(item.grade) : normalizeChoice(item.grade, grades) === filters.grade)) && (!filters.area || (item.mode !== 'online' && (filters.area === '__other__' ? isOtherArea(item.area) : normalizeChoice(item.area ?? '', areas) === filters.area)))
     && (!filters.mode || item.mode === filters.mode));
   if (sort !== 'recent') results.sort((a, b) => ((a.monthlySalary ?? 0) - (b.monthlySalary ?? 0)) * (sort === 'high' ? -1 : 1));
 

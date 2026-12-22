@@ -21,6 +21,8 @@ export async function api<T>(route: string, method = 'GET', body?: object): Prom
 const fieldNames: Record<string, string> = {
   email: 'Email.', phone: 'Số điện thoại.', password: 'Mật khẩu.', name: 'Họ tên.', parentName: 'Tên phụ huynh.',
   parentPhone: 'Số điện thoại phụ huynh.', monthlySalary: 'Lương tháng.', feeRate: 'Tỷ lệ phí.', reference: 'Mã tham chiếu.',
+  studentId: 'MSSV.', issuedOn: 'Ngày cấp Căn cước.', issuedBy: 'Nơi cấp Căn cước.',
+  idFront: 'Căn cước mặt trước.', idBack: 'Căn cước mặt sau.', studentCard: 'Thẻ sinh viên HCMUE.',
   amount: 'Số tiền.', evidence: 'Minh chứng.', reason: 'Lý do.',
 };
 
@@ -32,8 +34,14 @@ export class ApiError extends Error {
   }
 }
 
-export function useResource<T>(path: string) {
+export function useResource<T>(path: string, refreshOnFocus = false) {
   const [version, setVersion] = useState(0);
+  useEffect(() => {
+    if (!refreshOnFocus) return;
+    const reload = () => setVersion(value => value + 1);
+    window.addEventListener('focus', reload);
+    return () => window.removeEventListener('focus', reload);
+  }, [refreshOnFocus]);
   const [state, setState] = useState<{ data?: T; error?: string; path: string }>({ path });
   useEffect(() => {
     let current = true;
@@ -88,8 +96,8 @@ export function Field({ label, children, wide }: { label: string; children: Reac
   return <label className={wide ? 'field wide' : 'field'}><span>{label}</span>{children}</label>;
 }
 
-export function Form({ children, label, submit, className = '' }: {
-  children: ReactNode; label: string; submit: (data: FormData) => Promise<void>; className?: string;
+export function Form({ children, label, submit, className = '', secondaryAction }: {
+  children: ReactNode; label: string; submit: (data: FormData) => Promise<void>; className?: string; secondaryAction?: ReactNode;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -105,7 +113,8 @@ export function Form({ children, label, submit, className = '' }: {
     finally { setPending(false); }
   }
   return <form className={'fields ' + className} onSubmit={onSubmit} aria-describedby={error ? errorId : undefined}>
-    {children}<div className="form-actions"><button className="button primary" disabled={pending} type="submit">{pending ? 'Đang xử lý…' : label}</button>
+    {children}<div className="form-actions">{secondaryAction}
+      <button className="button primary" disabled={pending} type="submit">{pending ? 'Đang xử lý…' : label}</button>
       {error && <p className="notice error" id={errorId} role="alert">{error}</p>}
       {done && <p className="notice success" role="status">Đã lưu.</p>}</div>
   </form>;

@@ -1,16 +1,26 @@
+import { extendedApi } from '../domain.ts';
+import { formatSchedule, readWeeklySchedule, scheduleError, type WeeklySlot } from '../schedule.ts';
+import { salaryInWords } from '../salary.ts';
+import { ScheduleEditor } from '../components/schedule.tsx';
+import '../styles/order-form.css';
+import { IncidentLog, ReportIncident, Warning } from '../components/incidents.tsx';
 import * as Tabs from '@radix-ui/react-tabs';
-import { ArrowLeft, ArrowRight, Banknote, CalendarDays, CheckCircle2, ClipboardList, Lock, MapPin, Monitor, Plus, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Banknote, CalendarDays, CheckCircle2, ClipboardList, Lock, MapPin, Monitor, Plus, ShieldCheck, UsersRound } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import type { Application, Assignment, Incident, Parent, PublicClass, RequestPreview, StatusEntry, TutoringRequest, User } from '../../shared/domain.ts';
+import type { Application, Assignment, Incident, Parent, PublicClass, StaffRequestPreview, StatusEntry, TutoringRequest, User } from '../domain.ts';
+import { isOtherArea, isOtherSubject, isOtherGrade, areas, city, districts, grades, normalizeChoice, subjects, teachingAddress } from '../choices.ts';
 import { ActionDialog } from '../components/action-dialog.tsx';
+import { ChoiceField } from '../components/choice.tsx';
 import { subjectStyle } from '../components/club.tsx';
 import { Action, api, Empty, Field, Form, Load, number, PageHead, Panel, Pill, showDate, statusLabel, str, useResource, vnd } from '../components/ui.tsx';
+
+type Candidate = Application & { warningCount?: number };
 
 interface RequestDetails {
   request: TutoringRequest;
   parent?: Parent;
   history?: StatusEntry[];
-  applications?: Application[];
+  applications?: Candidate[];
   assignments?: Assignment[];
   incidents?: Incident[];
 }
@@ -30,36 +40,90 @@ export function Timeline({ entries }: { entries: Pick<StatusEntry, '_id' | 'from
 function RequestForm({ details, saved }: { details?: RequestDetails; saved: (id: string) => void }) {
   const request = details?.request;
   const parent = details?.parent;
-  return <Form label={request ? 'Lưu thay đổi' : 'Lưu yêu cầu nháp'} submit={async data => {
-    const body = { parentName: str(data, 'parentName'), parentPhone: str(data, 'parentPhone'), parentAddress: str(data, 'parentAddress'),
-      subject: str(data, 'subject'), grade: str(data, 'grade'), area: str(data, 'area'), mode: str(data, 'mode') || undefined,
-      schedule: str(data, 'schedule'), monthlySalary: number(data, 'monthlySalary'), requirements: str(data, 'requirements') };
+  const [mode, setMode] = useState(request?.mode ?? 'onsite');
+  const [address, setAddress] = useState(request?.mode === 'online' ? '' : parent?.address ?? '');
+  const initialArea = request?.mode === 'online' ? '' : normalizeChoice(request?.area ?? '', districts);
+  const [district, setDistrict] = useState(initialArea && !districts.includes(initialArea) ? '__other__' : initialArea);
+  const [customArea, setCustomArea] = useState(district === '__other__' ? initialArea : '');
+  const otherArea = district === '__other__';
+  const [salary, setSalary] = useState(String(request?.monthlySalary ?? ''));
+  const original = request?.weeklySlots ?? readWeeklySchedule(request?.schedule ?? '');
+  const [slots, setSlots] = useState<WeeklySlot[]>(original);
+  const legacy = request?.schedule && !original.length;
+  const weeklySlots = slots.filter(slot => slot.days.length || slot.start || slot.end);
+  const issue = scheduleError(weeklySlots);
+  const onsite = mode === 'onsite';
+  const words = salaryInWords(Number(salary));
+  return <Form className="order-form" label={request ? 'Lưu thay đổi' : 'Lưu yêu cầu nháp'} submit={async data => {
+    if (legacy && !weeklySlots.length) throw new Error('Hãy chọn lại lịch học trước khi lưu thay đổi.');
+    if (issue) throw new Error(issue);
+    const body = { parentName: str(data, 'parentName'), parentPhone: str(data, 'parentPhone'),
+      parentAddress: onsite ? address.trim() : '', area: onsite ? (otherArea ? customArea.trim() : district) : (extendedApi ? '' : 'Toàn quốc'), city: onsite ? city : undefined,
+      confirmedLocalArea: onsite && otherArea && data.has('confirmedLocalArea'),
+      subject: str(data, 'subject'), grade: str(data, 'grade'), mode,
+      ...(extendedApi ? { weeklySlots } : { schedule: formatSchedule(weeklySlots) }),
+      monthlySalary: number(data, 'monthlySalary'), requirements: str(data, 'requirements') };
     const updated = await api<TutoringRequest>(request ? '/requests/' + request._id : '/requests', request ? 'PUT' : 'POST', body);
     saved(updated._id);
   }}>
-    <Field label="Tên phụ huynh"><input name="parentName" required defaultValue={parent?.name} /></Field>
-    <Field label="Số điện thoại phụ huynh"><input type="tel" name="parentPhone" required defaultValue={parent?.phone} /></Field>
-    <Field label="Địa chỉ dạy chi tiết" wide><input name="parentAddress" defaultValue={parent?.address} /></Field>
-    <Field label="Môn học"><input name="subject" required placeholder="Toán" defaultValue={request?.subject} /></Field>
-    <Field label="Khối lớp"><input name="grade" required placeholder="Lớp 8" defaultValue={request?.grade} /></Field>
-    <Field label="Khu vực công khai"><input name="area" placeholder="Quận 5" defaultValue={request?.area} /></Field>
-    <Field label="Hình thức dạy"><select name="mode" defaultValue={request?.mode ?? ''}><option value="">Chọn hình thức</option>
-      <option value="onsite">Trực tiếp</option><option value="online">Trực tuyến</option></select></Field>
-    <Field label="Lịch học dự kiến"><input name="schedule" placeholder="Thứ 3 và Thứ 5 · 18:30" defaultValue={request?.schedule} />
-      <small>Lịch hiển thị trên trang chủ khi lớp đang tuyển.</small>
+    <Field label="Tên phụ huynh"><input name="parentName" required maxLength={120} defaultValue={parent?.name} /></Field>
+    <Field label="Số điện thoại phụ huynh"><input type="tel" name="parentPhone" required maxLength={16} defaultValue={parent?.phone} /></Field>
+    <ChoiceField label="Môn học" name="subject" options={subjects} placeholder="Chọn môn học" defaultValue={request?.subject} required maxLength={120} />
+    <ChoiceField label="Khối lớp" name="grade" options={grades} placeholder="Chọn khối lớp" defaultValue={request?.grade} required maxLength={80} />
+    <Field label="Hình thức dạy">
+      <select name="mode" value={mode} onChange={event => setMode(event.target.value as 'onsite' | 'online')}>
+        <option value="onsite">Trực tiếp</option><option value="online">Trực tuyến</option>
+      </select>
     </Field>
-    <Field label="Lương tháng (đồng)"><input name="monthlySalary" type="number" min={1} max={1_000_000_000} defaultValue={request?.monthlySalary} /></Field>
-    <Field label="Yêu cầu đối với gia sư" wide><textarea rows={3} name="requirements" defaultValue={request?.requirements} /></Field>
+    <Field label="Lương tháng (đồng)">
+      <input name="monthlySalary" type="number" min={1} max={1_000_000_000} step={1} inputMode="numeric"
+        placeholder="Nhập số tiền" value={salary} aria-describedby="salary-words"
+        onKeyDown={e => { if (['e','E','+','-','.',','].includes(e.key)) e.preventDefault(); }}
+        onChange={e => { if (/^\d*$/.test(e.target.value)) setSalary(e.target.value); }} />
+      <small id="salary-words" aria-live="polite">{salary && (words || 'Nhập số tiền từ 1 đến 1.000.000.000 đồng.')}</small>
+    </Field>
+    {onsite ? <div className="wide location-fields">
+      <Field label="Thành phố"><input value={city} readOnly /></Field>
+      <Field label="Quận / huyện">
+        <select name="area" value={district} onChange={e => setDistrict(e.target.value)}>
+          <option value="">Chọn quận / huyện</option>
+          {districts.map(item => <option key={item}>{item}</option>)}<option value="__other__">Khác</option>
+        </select>
+      </Field>
+      {otherArea && <><Field label="Khu vực khác thuộc TP.HCM"><input required value={customArea} maxLength={120}
+        onChange={e => setCustomArea(e.target.value)} placeholder="Tên khu vực, không ghi số nhà" /></Field>
+        <label className="check confirm-area"><input type="checkbox" name="confirmedLocalArea" required /> Đã xác nhận khu vực này thuộc TP.HCM</label></>}
+      <Field label="Địa chỉ dạy chi tiết" wide>
+        <input name="parentAddress" placeholder="Số nhà, tên đường, phường / xã" maxLength={300} value={address} onChange={e => setAddress(e.target.value)} />
+        <small>Khi đăng tuyển chỉ hiển thị khu vực. Gia sư nhận địa chỉ chi tiết sau khi hoàn tất bàn giao.</small>
+      </Field>
+    </div> : <div className="wide online-location"><Monitor size={18} /> Dạy trực tuyến trên toàn quốc. Không cần nhập địa chỉ nhà.</div>}
+    {legacy && <p className="wide notice warn">Lịch cũ “{request.schedule}”. Vui lòng chọn lại ngày và giờ khi chỉnh sửa.</p>}
+    <ScheduleEditor value={slots} onChange={setSlots} />
+    {weeklySlots.length > 0 && !issue && <small className="wide schedule-preview">
+      <CalendarDays size={16} /> {formatSchedule(weeklySlots)}
+    </small>}
+    <Field label="Yêu cầu đối với gia sư" wide><textarea rows={2} maxLength={800} name="requirements" defaultValue={request?.requirements} /></Field>
   </Form>;
 }
 
-export function RequestList({ open, initialCreate = false, initialStatus = '' }: {
-  open: (id: string) => void; initialCreate?: boolean; initialStatus?: '' | 'recruiting' | 'assigned';
+export function RequestList({ open, waitingOnly, setWaitingOnly, initialCreate = false, initialStatus = '' }: {
+  waitingOnly: boolean; setWaitingOnly: (value: boolean) => void;
+  open: (id: string, candidateFilter?: string) => void; initialCreate?: boolean; initialStatus?: '' | 'recruiting' | 'assigned';
 }) {
   const [create, setCreate] = useState(initialCreate);
   const [query, setQuery] = useState(initialStatus ? '?status=' + initialStatus : '');
+  const [filterMode, setFilterMode] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
-  const collection = useResource<RequestPreview[]>('/requests' + query);
+  const collection = useResource<StaffRequestPreview[]>('/requests' + query, !create);
+  const applied = new URLSearchParams(query);
+  const rows = (collection.data ?? []).filter(row =>
+    (!applied.has('mode') || row.mode === applied.get('mode')) &&
+    (!applied.has('otherSubjects') || isOtherSubject(row.subject)) &&
+    (!applied.has('otherGrades') || isOtherGrade(row.grade)) &&
+    (!applied.has('otherAreas') || (row.mode !== 'online' && isOtherArea(row.area))));
+  const countsAvailable = rows.every(row => row.pendingCount != null);
+  const waiting = rows.filter(row => row.status === 'recruiting' && (row.pendingCount ?? 0) > 0);
   if (create) return <><Back run={() => setCreate(false)}>Quay lại đơn tìm gia sư</Back>
     <PageHead title="Ghi nhận yêu cầu" description="Nhập thông tin phụ huynh đã cung cấp qua kênh tiếp nhận của CLB." />
     <Panel><RequestForm saved={open} /></Panel></>;
@@ -70,13 +134,18 @@ export function RequestList({ open, initialCreate = false, initialStatus = '' }:
       for (const [key, value] of new FormData(event.currentTarget)) if (typeof value === 'string' && value.trim()) params.set(key, value.trim());
       setQuery(params.size ? '?' + params : '');
     }}>
-      <Field label="Môn học"><input name="subject" placeholder="Tất cả môn" /></Field>
-      <Field label="Khối lớp"><input name="grade" placeholder="Tất cả khối" /></Field>
-      <Field label="Khu vực"><input name="area" placeholder="Tất cả khu vực" /></Field>
+      <ChoiceField label="Môn học" name="subject" options={subjects} placeholder="Tất cả môn" otherFilterName="otherSubjects" maxLength={120} />
+      <ChoiceField label="Khối lớp" name="grade" options={grades} placeholder="Tất cả khối" otherFilterName="otherGrades" maxLength={80} />
+      <Field label="Hình thức dạy"><select name="mode" value={filterMode} onChange={e => setFilterMode(e.target.value)}>
+        <option value="">Tất cả hình thức</option><option value="onsite">Trực tiếp</option><option value="online">Trực tuyến</option>
+      </select></Field>
+      {filterMode === 'online'
+        ? <Field label="Khu vực"><select disabled><option>Toàn quốc</option></select></Field>
+        : <ChoiceField label="Khu vực" name="area" options={areas} placeholder="Tất cả khu vực" otherFilterName="otherAreas" maxLength={120} />}
       <Field label="Trạng thái"><select name="status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="">Tất cả trạng thái</option>
         {['draft', 'ready', 'recruiting', 'awaiting_payment', 'assigned', 'cancelled'].map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}</select></Field>
       <div className="filter-actions"><button className="button secondary">Lọc</button><button className="button text" type="reset" onClick={() => {
-        setStatusFilter(''); setQuery('');
+        setFilterMode(''); setStatusFilter(''); setQuery(''); setWaitingOnly(false);
       }}>Xóa lọc</button></div>
     </form>
   );
@@ -85,19 +154,34 @@ export function RequestList({ open, initialCreate = false, initialStatus = '' }:
     <PageHead title="Đơn tìm gia sư" description="Tiếp nhận yêu cầu, đăng tuyển và theo dõi tiến độ của từng đơn."
       action={<button className="button primary" onClick={() => setCreate(true)}><Plus size={18} /> Ghi nhận yêu cầu</button>} />
       <Panel>{filters}</Panel>
-      <Panel title="Danh sách đơn" action={collection.data && <span className="count">{collection.data.length} lớp</span>}>
+      <Panel title="Danh sách đơn">
         <Load error={collection.error} pending={collection.data === undefined}>
-          <RequestTable requests={collection.data ?? []} open={open} />
+          <div className="case-filters">
+            <button className="button secondary" aria-pressed={!waitingOnly} onClick={() => setWaitingOnly(false)}>Tất cả · {rows.length}</button>
+            <button className="button secondary" disabled={!countsAvailable} aria-pressed={waitingOnly} onClick={() => setWaitingOnly(true)}>
+              {countsAvailable ? 'Có ứng viên chờ xét · ' + waiting.length + ' lớp' : 'Chưa có số liệu ứng viên'}
+            </button>
+          </div>
+          <RequestTable requests={waitingOnly && countsAvailable ? waiting : rows} open={open} />
         </Load>
       </Panel>
   </>;
 }
 
-export function RequestTable({ requests, open }: { requests: RequestPreview[]; open: (id: string) => void }) {
+export function RequestTable({ requests, open }: { requests: StaffRequestPreview[]; open: (id: string, candidateFilter?: string) => void }) {
   if (!requests.length) return <Empty>Không có lớp phù hợp.</Empty>;
-  return <div className="table-wrap"><table><thead><tr><th>Lớp</th><th>Khu vực</th><th>Lương tháng</th><th>Trạng thái</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
+  return <div className="table-wrap"><table className="staff-orders"><thead><tr><th>Lớp</th><th>Khu vực</th><th>Lương tháng</th><th>Trạng thái</th><th>Ứng viên</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
     {requests.map(item => <tr key={item._id}><td><strong>{item.subject} · {item.grade}</strong><small className="code-inline">{item.code}</small></td>
-      <td>{item.area || '—'}</td><td className="nowrap tabular">{vnd(item.monthlySalary)}</td><td><Pill value={item.status} /></td>
+      <td>{item.mode === 'online' ? 'Trực tuyến' : item.area || '—'}</td><td className="nowrap tabular">{vnd(item.monthlySalary)}</td><td><Pill value={item.status} /></td>
+      <td>{item.applicationCount == null
+        ? <button type="button" className="applicants" onClick={() => open(item._id, '')}>Danh sách<span className="sr-only"> ứng viên {item.code}</span></button>
+        : item.applicationCount > 0
+        ? <button type="button" className="applicants" onClick={() => open(item._id, '')}>
+            <span><UsersRound size={16} aria-hidden="true" />{item.applicationCount} ứng viên</span>
+            {item.status === 'recruiting' && (item.pendingCount ?? 0) > 0 && <small>{item.pendingCount} chờ xét</small>}
+            <span className="sr-only"> của {item.code}</span>
+          </button>
+        : <span className="no-applicants">{item.status === 'recruiting' ? 'Chưa có' : '—'}</span>}</td>
       <td><button className="button text" onClick={() => open(item._id)} aria-label={`Xem ${item.code}`}>Chi tiết <ArrowRight size={15} aria-hidden="true" /></button></td></tr>)}
   </tbody></table></div>;
 }
@@ -115,7 +199,7 @@ function ClassInformation({ request, children }: {
       <dl className="data-grid info-grid">
         <div className="info-tile">
           <dt><MapPin size={15} aria-hidden="true" /> Khu vực</dt>
-          <dd>{request.area || '—'}</dd>
+          <dd>{request.mode === 'online' ? 'Toàn quốc' : request.area || '—'}</dd>
         </div>
         <div className="info-tile">
           <dt><Monitor size={15} aria-hidden="true" /> Hình thức</dt>
@@ -199,14 +283,15 @@ export function PublicRequestView({ id, back, signIn }: { id: string; back: () =
   </>;
 }
 
-function CandidatePanel({ request, applications, refresh, openAssignment, openProfile }: {
+function CandidatePanel({ initialFilter, request, applications, refresh, openAssignment, openProfile }: {
+  initialFilter?: string;
   request: TutoringRequest;
-  applications: Application[];
+  applications: Candidate[];
   refresh: () => void;
   openAssignment: (id: string) => void;
-  openProfile: (id: string) => void;
+  openProfile: (id: string, alertsOnly?: boolean, filter?: string) => void;
 }) {
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState(initialFilter ?? '');
   const filteredApplications = applications.filter(item => !filter || item.status === filter);
   const recruiting = request.status === 'recruiting';
 
@@ -227,13 +312,16 @@ function CandidatePanel({ request, applications, refresh, openAssignment, openPr
           <div className="row">
             <div className="candidate-id">
               <span className="avatar" aria-hidden="true">{item.tutorName.trim().split(/\s+/).at(-1)?.charAt(0).toUpperCase()}</span>
-              <div><strong>{item.tutorName}</strong><small>{showDate(item.createdAt)}</small></div>
+              <div><div className="case-identity">
+                <button type="button" className="case-name" onClick={() => openProfile(item.tutorId, false, filter)}>{item.tutorName}</button>
+                <Warning count={item.warningCount ?? 0} onClick={() => openProfile(item.tutorId, true, filter)} />
+              </div><small>{showDate(item.createdAt)}</small></div>
             </div>
             <Pill value={item.status} label={item.status === 'pending' ? 'Chờ xét duyệt' : undefined} />
           </div>
           {item.reason && <p className="muted">{item.reason}</p>}
           <div className="actions candidate-actions">
-            <button className="button text" onClick={() => openProfile(item.tutorId)}>Xem hồ sơ gia sư <ArrowRight size={15} aria-hidden="true" /></button>
+            <button className="button text" onClick={() => openProfile(item.tutorId, false, filter)}>Xem hồ sơ gia sư <ArrowRight size={15} aria-hidden="true" /></button>
             {recruiting && item.status === 'pending' && <Action quiet run={async () => {
               await api('/applications/' + item._id + '/review', 'POST', { decision: 'accepted' });
               refresh();
@@ -266,13 +354,13 @@ function CandidatePanel({ request, applications, refresh, openAssignment, openPr
   );
 }
 
-export function RequestView({ user, id, back, openAssignment, openProfile }: { user: User; id: string; back: () => void;
-  openAssignment: (id: string) => void; openProfile: (id: string) => void;
+export function RequestView({ user, id, back, openAssignment, openProfile, candidateFilter }: { candidateFilter?: string; user: User; id: string; back: () => void;
+  openAssignment: (id: string) => void; openProfile: (id: string, alertsOnly?: boolean, filter?: string) => void;
 }) {
-  const details = useResource<RequestDetails>('/requests/' + id);
+  const details = useResource<RequestDetails>('/requests/' + id, user.role === 'staff');
   const [editing, setEditing] = useState(false);
   const [application, setApplication] = useState('');
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useState(candidateFilter !== undefined ? 'candidates' : 'overview');
   const topic = details.data?.request;
   const parent = details.data?.parent;
   const applications = details.data?.applications ?? [];
@@ -284,9 +372,7 @@ export function RequestView({ user, id, back, openAssignment, openProfile }: { u
     <Load error={details.error} pending={!topic}>
       {topic && <>
         <ClassDetailHeader item={topic} staff={staff} action={
-          staff && topic.status === 'recruiting' ? <button type="button" className="button primary" onClick={() => setTab('candidates')}>
-            Xem ứng viên <ArrowRight size={16} aria-hidden="true" />
-          </button> : staff && activeAssignment ? <button type="button" className="button primary" onClick={() => openAssignment(activeAssignment._id)}>
+          staff && activeAssignment ? <button type="button" className="button primary" onClick={() => openAssignment(activeAssignment._id)}>
             Mở lần giao và đối soát <ArrowRight size={16} aria-hidden="true" />
           </button> : undefined
         } />
@@ -323,7 +409,7 @@ export function RequestView({ user, id, back, openAssignment, openProfile }: { u
                 <dl className="data-grid info-grid">
                   <div className="info-tile"><dt>Họ tên</dt><dd>{parent?.name || '—'}</dd></div>
                   <div className="info-tile"><dt>Điện thoại</dt><dd className="tabular">{parent?.phone || '—'}</dd></div>
-                  <div className="info-tile wide"><dt>Địa chỉ</dt><dd>{parent?.address || '—'}</dd></div>
+                  <div className="info-tile wide"><dt>Địa chỉ</dt><dd>{teachingAddress(topic, parent?.address ?? '') || '—'}</dd></div>
                 </dl>
               </Panel>
             </div>
@@ -342,7 +428,7 @@ export function RequestView({ user, id, back, openAssignment, openProfile }: { u
             </Panel>}
           </Tabs.Content>
           <Tabs.Content className="request-tab-content" value="candidates">
-            <CandidatePanel request={topic} applications={applications} refresh={details.refresh}
+            <CandidatePanel initialFilter={candidateFilter} request={topic} applications={applications} refresh={details.refresh}
               openAssignment={openAssignment} openProfile={openProfile} />
           </Tabs.Content>
           <Tabs.Content className="request-tab-content" value="assignments">
@@ -353,11 +439,9 @@ export function RequestView({ user, id, back, openAssignment, openProfile }: { u
           <Tabs.Content className="request-tab-content" value="history">
             <div className="columns">
               <Panel title="Lịch sử trạng thái"><Timeline entries={details.data?.history ?? []} /></Panel>
-              <Panel title="Sự cố và xử lý">{(details.data?.incidents ?? []).map(item => <div key={item._id} className="entry"><strong>{item.reason}</strong><small>{item.staff} · {showDate(item.at)}</small></div>)}
-                <details><summary>Ghi nhận sự cố hoặc kết quả</summary><Form label="Lưu diễn biến" submit={async data => {
-                  await api('/requests/' + id + '/incidents', 'POST', { reason: str(data, 'reason'), action: str(data, 'action') }); details.refresh();
-                }}><Field label="Loại ghi nhận"><select name="action"><option value="reported">Tiếp nhận sự cố</option><option value="resolved">Kết quả xử lý</option></select></Field>
-                  <Field label="Nội dung" wide><textarea name="reason" required rows={2} /></Field></Form></details>
+              <Panel title="Sự cố và xử lý">
+                <ReportIncident requestId={id} targets={assignments} events={details.data?.incidents ?? []} refresh={details.refresh} />
+                <IncidentLog events={details.data?.incidents ?? []} />
                 {['draft', 'ready', 'recruiting'].includes(topic.status) && <div className="danger-zone"><ActionDialog
                   trigger="Hủy đơn" title="Hủy đơn tìm gia sư" description={`Đơn ${topic.code} sẽ chuyển sang Đã hủy.`}
                   submitLabel="Xác nhận hủy đơn" submit={async data => {
@@ -375,7 +459,7 @@ export function RequestView({ user, id, back, openAssignment, openProfile }: { u
 }
 
 export function Applications() {
-  const state = useResource<Application[]>('/applications');
+  const state = useResource<Application[]>('/applications', true);
   return <><PageHead title="Ứng tuyển của tôi" description="Theo dõi kết quả CLB xét duyệt từng lớp bạn đã ứng tuyển." />
     <Panel title="Lịch sử ứng tuyển" action={state.data && <span className="count">{state.data.length} đơn</span>}><Load pending={state.data === undefined} error={state.error}>
       {state.data?.length ? <ul className="plain-list">{state.data.map(item => <li className="row" key={item._id}>
