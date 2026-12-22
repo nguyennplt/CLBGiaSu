@@ -3,20 +3,53 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { Incident, RefundCase } from '../shared/domain.ts';
 import { transact, type Database } from './database.ts';
-import { actor, date, HttpError, id, money, reference, requireValue, text } from './http.ts';
+import { actor, evidence, date, HttpError, id, money, reference, requireValue, text } from './http.ts';
 import { assignmentFor, movePayment } from './payments.ts';
 import { moveRequest } from './requests.ts';
 
-const cancellation = z.object({ reason: text(700), stillNeeded: z.boolean(), endOn: date.optional() });
+const incidentFields = z.object({
+  reason: text(700), caseId: id.optional(), evidence: evidence.optional(),
+  source: z.enum(['Phụ huynh', 'Gia sư', 'Thành viên CLB']).optional(),
+  cause: z.enum(['Chưa xác định', 'Gia sư', 'Phụ huynh', 'Khách quan']).optional(),
+  flagged: z.boolean().default(false), internalNote: z.string().trim().max(700).optional(),
+});
+
+function eventDetails(input: z.infer<typeof incidentFields>) {
+  const { source, cause, flagged, caseId, evidence, internalNote } = input;
+  return { source, cause, flagged, caseId, evidence, internalNote, hasEvidence: !!evidence };
+}
+
+async function checkEvent(database: Database, event: Incident, session?: object) {
+  if (event.flagged && (!event.assignmentId || event.cause !== 'Gia sư' || event.action === 'reported')) {
+    throw new HttpError(400, 'Chỉ đánh dấu sau khi xác minh sự cố của gia sư trong lần giao lớp.');
+  }
+  if (event.caseId) {
+    const root = await database.incidents.findOne({ _id: event.caseId }, { session });
+    if (!root || root.caseId || root.requestId !== event.requestId || root.assignmentId !== event.assignmentId) {
+      throw new HttpError(400, 'Vụ việc không thuộc đúng đơn hoặc lần giao.');
+    }
+  }
+}
+
+const cancellation = incidentFields.extend({ stillNeeded: z.boolean(), endOn: date.optional() });
 
 export function incidentsRouter(database: Database) {
   const router = Router();
+  router.get('/incidents/:id/evidence', async (req, res) => {
+    actor(req, 'staff');
+    const row = await database.incidents.findOne({ _id: id.parse(req.params.id) });
+    res.json(requireValue(row?.evidence ?? null, 404, 'Không có minh chứng.'));
+  });
   router.post('/requests/:id/incidents', async (req, res) => {
     const staff = actor(req, 'staff');
     const requestId = id.parse(req.params.id);
-    const input = z.object({ reason: text(700), action: z.enum(['reported', 'resolved']).default('reported') }).parse(req.body);
+    const input = incidentFields.extend({ assignmentId: id.optional(), action: z.enum(['reported', 'resolved']).default('reported') }).parse(req.body);
     requireValue(await database.tutoringRequests.findOne({ _id: requestId }), 404, 'Không tìm thấy đơn.');
-    const item: Incident = { ...input, _id: randomUUID(), requestId, at: new Date(), staff: staff.name };
+    if (input.assignmentId) {
+      requireValue(await database.assignments.findOne({ _id: input.assignmentId, requestId }), 400, 'Lần giao không thuộc đơn.');
+    }
+    const item: Incident = { ...input, hasEvidence: !!input.evidence, _id: randomUUID(), requestId, at: new Date(), staff: staff.name };
+    await checkEvent(database, item);
     await database.incidents.insertOne(item);
     res.status(201).json(item);
   });
@@ -53,8 +86,10 @@ export function incidentsRouter(database: Database) {
         { $set: { active: false, cancelledAt: now, cancellationReason: input.reason,
           ...(input.endOn && { 'lesson.endOn': input.endOn }) } }, { session, returnDocument: 'after' });
       await moveRequest(database, session, request, input.stillNeeded ? 'recruiting' : 'cancelled', staff);
-      await database.incidents.insertOne({ _id: randomUUID(), requestId: request._id, assignmentId: assignment._id,
-        action: input.stillNeeded ? 'reopened' : 'cancelled', reason: input.reason, at: now, staff: staff.name }, { session });
+      const event: Incident = { ...eventDetails(input), _id: randomUUID(), requestId: request._id, assignmentId: assignment._id,
+        action: input.stillNeeded ? 'reopened' : 'cancelled', reason: input.reason, at: now, staff: staff.name };
+      await checkEvent(database, event, session);
+      await database.incidents.insertOne(event, { session });
       return result;
     }));
   });

@@ -1,14 +1,12 @@
 import type * as Api from '../shared/domain.ts';
 import type { Assignment, Evidence } from '../shared/domain.ts';
-import type { WeeklySlot } from './schedule.ts';
+
 export * from '../shared/domain.ts';
 
-// Bật VITE_EXTENDED_API=true khi máy chủ hỗ trợ hồ sơ HCMUE, sự cố và lịch theo khung giờ.
-export const extendedApi = import.meta.env.VITE_EXTENDED_API === 'true';
+// Máy chủ cũ có thể tắt phần mở rộng bằng VITE_EXTENDED_API=false.
+export const extendedApi = import.meta.env.VITE_EXTENDED_API !== 'false';
 
-export interface TutoringRequest extends Api.TutoringRequest {
-  weeklySlots?: WeeklySlot[];
-}
+export type TutoringRequest = Api.TutoringRequest;
 
 export type StaffRequestPreview = Api.RequestPreview & {
   mode?: TutoringRequest['mode'];
@@ -31,29 +29,12 @@ export function hasIdentity(profile: TutorProfile) {
 }
 
 // Các hồ sơ cũ có thể chưa được bổ sung giấy tờ.
-export interface TutorProfile extends Api.TutorProfile {
-  studentId?: string;
-  issuedOn?: string;
-  issuedBy?: string;
-  idFront?: Evidence;
-  idBack?: Evidence;
-  studentCard?: Evidence;
-  requestedDocuments?: DocumentKey[];
-  studentVerified?: boolean;
-}
+export type TutorProfile = Api.TutorProfile;
 
 export const sources = ['Phụ huynh', 'Gia sư', 'Thành viên CLB'] as const;
 export const causes = ['Chưa xác định', 'Gia sư', 'Phụ huynh', 'Khách quan'] as const;
 
-export interface Incident extends Api.Incident {
-  caseId?: string;
-  source?: typeof sources[number];
-  cause?: typeof causes[number];
-  internalNote?: string;
-  flagged?: boolean;
-  evidence?: Evidence;
-  hasEvidence?: boolean;
-}
+export type Incident = Api.Incident;
 
 export function flaggedCases(events: Incident[]) {
   return new Set(events.filter(e => e.assignmentId && e.flagged && e.cause === 'Gia sư'

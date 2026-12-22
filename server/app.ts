@@ -14,7 +14,9 @@ export function createApp(database: Database, { secure = false, webRoot }: { sec
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet({ strictTransportSecurity: secure, contentSecurityPolicy: { directives: { upgradeInsecureRequests: secure ? [] : null } } }));
-  app.use('/api', jsonWrites, express.json({ limit: '800kb' }), async (req, res, next) => {
+  app.use('/api', jsonWrites);
+  app.put('/api/profile', express.json({ limit: '3mb' }));
+  app.use('/api', express.json({ limit: '800kb' }), async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     res.locals.user = await sessionUser(database, req);
     next();

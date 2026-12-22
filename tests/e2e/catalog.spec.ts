@@ -8,8 +8,9 @@ test('Tìm và lưu lớp trên trình duyệt', async ({ page }) => {
   await expect(results.getByRole('status')).toHaveText('6 lớp');
   await results.getByLabel('Sắp xếp lớp').selectOption('high');
   await expect(results.getByRole('heading', { level: 3 }).first()).toHaveText('Hóa học · Lớp 12');
-  await filters.getByLabel('Môn học').selectOption({ label: 'Khác' });
-  await filters.getByLabel('Tìm môn khác').fill('tieng anh');
+  await filters.getByLabel('Môn học').selectOption({ label: 'Tiếng Anh' });
+  await expect(filters.getByLabel('Môn học').locator('option[value="__other__"]')).toHaveCount(0);
+  await expect(filters.getByLabel('Môn học').locator('option[value="Tiếng Hàn"]')).toHaveCount(0);
   await filters.getByLabel('Hình thức').selectOption('online');
   await filters.getByRole('button', { name: 'Lọc' }).click();
   await expect(results.getByRole('status')).toHaveText('1 lớp');

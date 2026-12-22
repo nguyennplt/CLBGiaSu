@@ -1,3 +1,4 @@
+import { warningCounts } from './warnings.ts';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -5,9 +6,28 @@ import { demoRefundPolicy, type Application, type Assignment, type PublicClass, 
 import { transact, type Database, type Filter, type StoreSession } from './database.ts';
 import { actor, HttpError, id, money, optionalText, phone, requireValue, text } from './http.ts';
 
+import { formatSchedule, scheduleError } from '../shared/schedule.ts';
+import { subjects, grades, areas, normalizeChoice, isOtherArea, isOtherGrade, isOtherSubject, isPlaceholder } from '../shared/choices.ts';
+
+const slots = z.array(z.object({
+  days: z.array(z.number().int().min(2).max(8)).min(1).max(7),
+  start: z.string().max(5), end: z.string().max(5).optional(),
+})).max(24).superRefine((value, ctx) => {
+  const error = scheduleError(value);
+  if (error) ctx.addIssue({ code: 'custom', message: error });
+});
+
+function usedOptions(values: unknown[], choices: readonly string[], other: (value: string) => boolean) {
+  const names = new Set(values.filter((v): v is string => typeof v === 'string' && !isPlaceholder(v))
+    .map(v => normalizeChoice(v, choices)));
+  const result = choices.filter(v => names.has(v));
+  if ([...names].some(other)) result.push('__other__');
+  return result;
+}
+
 const fields = z.object({
   parentName: text(120), parentPhone: phone, parentAddress: optionalText(300), subject: text(120), grade: text(80),
-  area: optionalText(120), mode: z.enum(['online', 'onsite']).optional(), schedule: optionalText(240),
+  area: optionalText(120), mode: z.enum(['online', 'onsite']).optional(), schedule: optionalText(240), weeklySlots: slots.optional(),
   monthlySalary: money.optional(), requirements: optionalText(800),
 });
 const filters = z.object({ subject: optionalText(120), grade: optionalText(80), area: optionalText(120), status: z.string().optional() });
@@ -27,7 +47,14 @@ function classFilters({ subject, grade, area }: z.infer<typeof filters>): Filter
 
 function unpack(input: z.infer<typeof fields>) {
   const { parentName, parentPhone, parentAddress, ...rest } = input;
-  return { parent: { name: parentName, phone: parentPhone, address: parentAddress }, fields: { ...rest, mode: rest.mode, monthlySalary: rest.monthlySalary } };
+  const schedule = rest.weeklySlots ? formatSchedule(rest.weeklySlots) : rest.schedule;
+  if (schedule.length > 240) throw new HttpError(400, 'Lịch học vượt quá 240 ký tự.');
+  return {
+    parent: { name: parentName, phone: parentPhone, address: parentAddress },
+    fields: { ...rest, schedule, weeklySlots: rest.weeklySlots, mode: rest.mode, monthlySalary: rest.monthlySalary,
+      subject: normalizeChoice(rest.subject, subjects), grade: normalizeChoice(rest.grade, grades),
+      area: rest.mode === 'online' ? 'Toàn quốc' : normalizeChoice(rest.area, areas) },
+  };
 }
 
 function requirePublishable(request: TutoringRequest) {
@@ -47,6 +74,20 @@ export async function moveRequest(database: Database, session: StoreSession, req
 
 export function requestsRouter(database: Database) {
   const router = Router();
+  // Chỉ công khai nhãn có trong danh mục, không gửi nội dung tự nhập của đơn nháp.
+  router.get('/public/class-options', async (_req, res) => {
+    const orders = database.tutoringRequests;
+    const [subject, grade, area, mode] = await Promise.all([
+      orders.distinct('subject'), orders.distinct('grade'),
+      orders.distinct('area', { mode: { $ne: 'online' } }), orders.distinct('mode'),
+    ]);
+    res.json({
+      subject: usedOptions(subject, subjects, isOtherSubject),
+      grade: usedOptions(grade, grades, isOtherGrade),
+      area: usedOptions(area, areas, isOtherArea),
+      mode: ['onsite', 'online'].filter(value => mode.includes(value)),
+    });
+  });
   router.get('/public/requests', async (req, res) => {
     const query = filters.parse(req.query);
     const classes = await database.tutoringRequests.find(
@@ -82,7 +123,20 @@ export function requestsRouter(database: Database) {
     if (user.role === 'tutor') filter.status = 'recruiting';
     else if (query.status) filter.status = z.enum(adminStatuses).parse(query.status);
     const results = await database.tutoringRequests.find(filter, { collation: { locale: 'vi', strength: 2 } }).sort({ createdAt: -1 }).toArray();
-    res.json(user.role === 'tutor' ? results.map(classSummary) : results);
+    if (user.role === 'tutor') {
+      res.json(results.map(classSummary));
+      return;
+    }
+    const counts = new Map<string, { applicationCount: number; pendingCount: number }>();
+    const applications = await database.applications.find({ requestId: { $in: results.map(row => row._id) } },
+      { projection: { requestId: 1, status: 1 } }).toArray();
+    for (const item of applications) {
+      const value = counts.get(item.requestId) ?? { applicationCount: 0, pendingCount: 0 };
+      value.applicationCount++;
+      if (item.status === 'pending') value.pendingCount++;
+      counts.set(item.requestId, value);
+    }
+    res.json(results.map(row => ({ ...row, applicationCount: 0, pendingCount: 0, ...counts.get(row._id) })));
   });
   router.get('/requests/:id', async (req, res) => {
     const user = actor(req);
@@ -97,9 +151,11 @@ export function requestsRouter(database: Database) {
       database.parents.findOne({ _id: request.parentId }), database.requestStatusHistory.find({ entityId: _id }).sort({ version: -1 }).toArray(),
       database.applications.find({ requestId: _id }).sort({ createdAt: -1 }).toArray(),
       database.assignments.find({ requestId: _id }).sort({ assignedAt: -1 }).toArray(),
-      database.incidents.find({ requestId: _id }).sort({ at: -1 }).toArray(),
+      database.incidents.find({ requestId: _id }, { projection: { evidence: 0 } }).sort({ at: -1 }).toArray(),
     ]);
-    res.json({ request, parent, history, applications, assignments, incidents });
+    const warnings = await warningCounts(database, applications.map(a => a.tutorId));
+    res.json({ request, parent, history, assignments, incidents,
+      applications: applications.map(a => ({ ...a, warningCount: warnings.get(a.tutorId) ?? 0 })) });
   });
   router.post('/requests', async (req, res) => {
     const staff = actor(req, 'staff');

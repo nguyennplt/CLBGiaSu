@@ -22,7 +22,16 @@ export interface Evidence {
   dataUrl: string;
 }
 
+export type DocumentKey = 'idFront' | 'idBack' | 'studentCard';
 export interface TutorProfile {
+  studentId?: string;
+  issuedOn?: string;
+  issuedBy?: string;
+  idFront?: Evidence;
+  idBack?: Evidence;
+  studentCard?: Evidence;
+  requestedDocuments?: DocumentKey[];
+  studentVerified?: boolean;
   _id: string;
   name: string;
   subjects: string;
@@ -47,6 +56,7 @@ export interface Parent {
 }
 
 export interface TutoringRequest {
+  weeklySlots?: import('./schedule.ts').WeeklySlot[];
   _id: string;
   code: string;
   parentId: string;
@@ -159,6 +169,13 @@ export interface Receipt {
 }
 
 export interface Incident {
+  caseId?: string;
+  source?: 'Phụ huynh' | 'Gia sư' | 'Thành viên CLB';
+  cause?: 'Chưa xác định' | 'Gia sư' | 'Phụ huynh' | 'Khách quan';
+  internalNote?: string;
+  flagged?: boolean;
+  evidence?: Evidence;
+  hasEvidence?: boolean;
   _id: string;
   requestId: string;
   assignmentId?: string;
