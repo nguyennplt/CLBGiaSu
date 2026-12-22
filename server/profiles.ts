@@ -1,3 +1,4 @@
+import { warningCounts } from './warnings.ts';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { TutorProfile } from '../shared/domain.ts';
@@ -13,7 +14,13 @@ import {
 } from './http.ts';
 
 // Kiểm tra thông tin hồ sơ và định dạng minh chứng.
+const documents = ['idFront', 'idBack', 'studentCard'] as const;
+const summary = { evidence: 0, idFront: 0, idBack: 0, studentCard: 0, issuedBy: 0, issuedOn: 0 } as const;
 const details = z.object({
+  studentId: text(32),
+  issuedOn: z.iso.date().refine(day => day <= new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10)),
+  issuedBy: text(180),
+  idFront: evidence.optional(), idBack: evidence.optional(), studentCard: evidence.optional(),
   subjects: text(180),
   qualifications: text(300),
   experience: text(500),
@@ -34,7 +41,7 @@ export function profilesRouter(database: Database) {
     res.json(
       await database.tutorProfiles.findOne({
         _id: tutor._id,
-      }),
+      }, req.query.summary === '1' ? { projection: summary } : {}),
     );
   });
 
@@ -63,15 +70,18 @@ export function profilesRouter(database: Database) {
     }
 
     // Nộp hồ sơ lần đầu bắt buộc có ảnh minh chứng.
-    if (!oldProfile && !input.evidence) {
-      throw new HttpError(
-        400,
-        'Vui lòng tải ảnh minh chứng khi nộp hồ sơ lần đầu.',
-      );
+    const identity = { studentId: input.studentId, issuedOn: input.issuedOn, issuedBy: input.issuedBy,
+      idFront: input.idFront, idBack: input.idBack, studentCard: input.studentCard };
+    for (const key of documents) {
+      const requested = oldProfile?.requestedDocuments?.includes(key);
+      if (requested && !input[key]) throw new HttpError(400, 'Cần tải lại ảnh được yêu cầu.');
+      if (oldProfile?.[key] && !requested && oldProfile.status !== 'rejected' && input[key]) {
+        throw new HttpError(400, 'Chỉ thay ảnh được yêu cầu bổ sung.');
+      }
+      identity[key] ??= oldProfile?.[key];
+      if (!identity[key]) throw new HttpError(400, 'Cần đủ hai mặt căn cước và thẻ sinh viên.');
     }
 
-    // Giữ minh chứng cũ nếu CLB chỉ yêu cầu bổ sung thông tin.
-    // Hồ sơ bị từ chối được sửa thông tin và minh chứng.
     const allowEvidenceUpdate =
       !oldProfile ||
       oldProfile.status === 'rejected' ||
@@ -102,16 +112,11 @@ export function profilesRouter(database: Database) {
     }
 
     // Kiểm tra dữ liệu minh chứng sau khi cập nhật.
-    if (!nextEvidence && !nextEvidenceNote) {
-      throw new HttpError(
-        400,
-        'Vui lòng cung cấp minh chứng hoặc mô tả minh chứng.',
-      );
-    }
-
-    // Chặn nộp lại nếu hồ sơ không có thay đổi thực sự.
     if (
       oldProfile &&
+      documents.every(key => identity[key]?.dataUrl === oldProfile[key]?.dataUrl) &&
+      identity.studentId === oldProfile.studentId && identity.issuedBy === oldProfile.issuedBy &&
+      identity.issuedOn === oldProfile.issuedOn &&
       input.subjects === oldProfile.subjects &&
       input.qualifications === oldProfile.qualifications &&
       input.experience === oldProfile.experience &&
@@ -128,6 +133,7 @@ export function profilesRouter(database: Database) {
     const update: TutorProfile = {
       _id: tutor._id,
       name: tutor.name,
+      ...identity, studentVerified: false, requestedDocuments: [],
       subjects: input.subjects,
       qualifications: input.qualifications,
       experience: input.experience,
@@ -170,17 +176,20 @@ export function profilesRouter(database: Database) {
   router.get('/profiles', async (req, res) => {
     actor(req, 'staff');
 
-    res.json(
-      await database.tutorProfiles
-        .find({}, { projection: { evidence: 0 } })
-        .sort({ updatedAt: -1 })
-        .toArray(),
-    );
+    const profiles = await database.tutorProfiles.find({}, { projection: summary }).sort({ updatedAt: -1 }).toArray();
+    const counts = await warningCounts(database, profiles.map(p => p._id));
+    res.json(profiles.map(profile => ({ ...profile, warningCount: counts.get(profile._id) ?? 0 })));
   });
 
-  // ==================================================
-  // UC03.1 - CLB XEM CHI TIẾT HỒ SƠ
-  // ==================================================
+  router.get('/profiles/:id/history', async (req, res) => {
+    actor(req, 'staff');
+    const rows = await database.assignments.find({ tutorId: id.parse(req.params.id) }).sort({ assignedAt: -1 }).toArray();
+    const events = await database.incidents.find({ assignmentId: { $in: rows.map(r => r._id) } },
+      { projection: { evidence: 0 } }).sort({ at: -1 }).toArray();
+    res.json(rows.map(({ _id, requestCode, subject, grade, assignedAt, active, cancelledAt, paymentStatus, lesson }) =>
+      ({ _id, requestCode, subject, grade, assignedAt, active, cancelledAt, paymentStatus, lesson,
+        events: events.filter(e => e.assignmentId === _id) })));
+  });
 
   router.get('/profiles/:id', async (req, res) => {
     actor(req, 'staff');
@@ -204,6 +213,8 @@ export function profilesRouter(database: Database) {
     const staff = actor(req, 'staff');
 
     const data = z.object({
+      requestedDocuments: z.array(z.enum(documents)).max(3).default([]),
+      studentVerified: z.boolean().optional(),
       decision: z.enum([
         'approved',
         'changes',
@@ -219,6 +230,12 @@ export function profilesRouter(database: Database) {
       'Cần ghi lý do yêu cầu bổ sung hoặc từ chối.',
     ).parse(req.body);
 
+    const current = requireValue(await database.tutorProfiles.findOne({ _id: id.parse(req.params.id), status: 'pending' }),
+      409, 'Hồ sơ không còn chờ duyệt.');
+    if (data.decision === 'approved' && (!data.studentVerified || !current.studentId || !current.issuedOn ||
+        !current.issuedBy || !documents.every(key => current[key]?.dataUrl))) {
+      throw new HttpError(400, 'Cần kiểm tra đầy đủ giấy tờ và xác nhận sinh viên HCMUE.');
+    }
     const allowEvidence =
       data.decision === 'changes' &&
       Boolean(data.requireEvidence);
@@ -226,11 +243,13 @@ export function profilesRouter(database: Database) {
     const result = await database.tutorProfiles.findOneAndUpdate(
       {
         _id: id.parse(req.params.id),
-        status: 'pending',
+        status: 'pending', updatedAt: current.updatedAt,
       },
       {
         $set: {
           status: data.decision,
+          studentVerified: data.decision === 'approved',
+          requestedDocuments: data.decision === 'changes' ? [...new Set(data.requestedDocuments)] : [],
           reason: data.reason,
           requireEvidence: allowEvidence,
           evidenceRequestNote: allowEvidence

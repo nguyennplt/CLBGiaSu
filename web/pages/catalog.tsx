@@ -8,39 +8,39 @@ import { useResource, vnd } from '../components/ui.tsx';
 
 const noFilters = { subject: '', grade: '', area: '', mode: '', keyword: false };
 
-function ClassFilters({ classes, activeFilters, apply }: {
-  classes: PublicClass[];
+function ClassFilters({ activeFilters, apply }: {
+
   activeFilters: typeof noFilters;
   apply: (filters: typeof noFilters) => void;
 }) {
   const [subject, setSubject] = useState('');
   const [mode, setMode] = useState('');
   const other = subject === '__other__';
-  function options(key: 'subject' | 'grade' | 'area') {
-    const choices = { subject: subjects, grade: grades, area: areas }[key];
-    return [...new Set(classes.map(item => key === 'area' && item.mode === 'online' ? '' : normalizeChoice(item[key] ?? '', choices)).filter(value => value && (key !== 'area' || areas.includes(value)) && (key !== 'grade' || !isOtherGrade(value))))]
-      .sort((a, b) => a!.localeCompare(b!, 'vi', { numeric: true }))
-      .map(value => <option key={value} value={value}>{value}</option>);
+  const catalog = useResource<Record<'subject' | 'grade' | 'area' | 'mode', string[]>>('/public/class-options', true);
+  function options(key: 'subject' | 'grade' | 'area' | 'mode') {
+    const labels: Record<string, string> = { __other__: 'Khác', onsite: 'Trực tiếp', online: 'Trực tuyến' };
+    return catalog.data?.[key].map(value => <option key={value} value={value}>{labels[value] ?? value}</option>);
   }
   return <form id="class-search" className="class-filters" aria-label="Lọc lớp" onReset={() => { setSubject(''); setMode(''); apply(noFilters); }} onSubmit={event => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     apply({ ...noFilters, ...Object.fromEntries(data), keyword: other, subject: String(data.get('subject') ?? '').trim() });
   }}>
+    {catalog.error && <p role="alert">{catalog.error}</p>}
     <label data-active={activeFilters.subject || activeFilters.keyword ? 'true' : undefined}><BookOpen /><span>Môn học</span>
       <select name={other ? undefined : 'subject'} value={subject} onChange={e => setSubject(e.target.value)}>
-        <option value="">Tất cả môn học</option>{options('subject')}<option value="__other__">Khác</option>
+        <option value="">Tất cả môn học</option>{options('subject')}
       </select><ChevronDown />
     </label>
     <label data-active={activeFilters.grade ? 'true' : undefined}><GraduationCap /><span>Khối lớp</span>
-      <select name="grade" aria-label="Khối lớp"><option value="">Tất cả khối lớp</option>{options('grade')}{classes.some(item => isOtherGrade(item.grade)) && <option value="__other__">Khác</option>}</select><ChevronDown />
+      <select name="grade" aria-label="Khối lớp"><option value="">Tất cả khối lớp</option>{options('grade')}</select><ChevronDown />
     </label>
     <label data-active={activeFilters.area ? 'true' : undefined}><MapPin /><span>Khu vực</span>
-      <select name="area" aria-label="Khu vực" key={mode === 'online' ? 'online' : 'local'} disabled={mode === 'online'}><option value="">Tất cả khu vực</option>{options('area')}{classes.some(item => item.mode !== 'online' && isOtherArea(item.area)) && <option value="__other__">Khác</option>}</select><ChevronDown />
+      <select name="area" aria-label="Khu vực" key={mode === 'online' ? 'online' : 'local'} disabled={mode === 'online'}><option value="">Tất cả khu vực</option>{options('area')}</select><ChevronDown />
     </label>
     <label data-active={activeFilters.mode ? 'true' : undefined}><Monitor /><span>Hình thức</span>
       <select name="mode" value={mode} onChange={e => setMode(e.target.value)}><option value="">Tất cả hình thức</option>
-        <option value="onsite">Trực tiếp</option><option value="online">Trực tuyến</option>
+        {options('mode')}
       </select><ChevronDown />
     </label>
     <button className="button primary" aria-label="Lọc" title="Tìm lớp"><Search size={19} /> Tìm lớp</button>
@@ -116,7 +116,7 @@ export function Catalog({ guest = false, savedOnly = false, open }: {
         {savedOnly ? <p>Các lớp còn tuyển mà bạn đã lưu trên trình duyệt này.</p>
           : !guest && <p>Tìm kiếm lớp dạy phù hợp theo môn học, khối lớp, khu vực và hình thức dạy.</p>}
       </div></header>}
-      <ClassFilters classes={classes} activeFilters={filters} apply={setFilters} />
+      <ClassFilters activeFilters={filters} apply={setFilters} />
       <section aria-label="Kết quả tìm lớp" className="class-results">
         <header className="results-head">
           <div className="result-title">

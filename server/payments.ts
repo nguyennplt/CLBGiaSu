@@ -58,7 +58,8 @@ export function paymentsRouter(database: Database) {
       staff ? null : database.receipts.findOne({ assignmentId: assignment._id, declarationId: { $type: 'string' } }, { projection: { _id: 1 } }),
     ]);
     if (staff) {
-      res.json({ assignment, history, declarations, receipts, refunds, canDownloadReceipt: assignment.paymentStatus === 'paid' && receipts.some(receipt => receipt.declarationId) });
+      const incidents = await database.incidents.find({ assignmentId: assignment._id }, { projection: { evidence: 0 } }).sort({ at: -1 }).toArray();
+      res.json({ assignment, history, declarations, receipts, refunds, incidents, canDownloadReceipt: assignment.paymentStatus === 'paid' && receipts.some(receipt => receipt.declarationId) });
       return;
     }
     const { _id, requestCode, subject, grade, tutorName, active, assignedAt, salary, feeRate, feeAmount, paymentStatus, cancellationReason } = assignment;

@@ -44,7 +44,9 @@ export function mapping(table: Table) {
     }
     for (const [key, value] of Object.entries(doc)) {
       const nested = children(key);
-      if (!nested.length) assign(column(key), value);
+      if (table === 'tutorProfiles' && key === 'issuedOn' && typeof value === 'string') {
+        assign(column(key), new Date(value + 'T00:00:00Z'));
+      } else if (!nested.length) assign(column(key), value);
       else for (const [path, name] of nested) assign(name, (value as Row | undefined)?.[path.slice(key.length + 1)]);
     }
     return out;
@@ -60,6 +62,9 @@ export function mapping(table: Table) {
       const [key, child] = path.split('.');
       if (child) ((out[key] ??= {}) as Row)[child] = doc[name];
       else out[key] = doc[name];
+    }
+    if (table === 'tutorProfiles' && out.issuedOn instanceof Date) {
+      out.issuedOn = out.issuedOn.toISOString().slice(0, 10);
     }
     return out;
   }

@@ -41,6 +41,14 @@ test('CLB yêu cầu bổ sung hồ sơ có/không mở nộp minh chứng và g
 
     await tutor.getByRole('button', { name: /Bổ sung ngay/ }).click();
     await expect(tutor.getByText('Minh chứng bổ sung theo yêu cầu của CLB')).toBeVisible();
+    await tutor.locator('[name="studentId"]').fill('TEST-001');
+    await tutor.locator('[name="issuedOn"]').fill('2025-01-01');
+    await tutor.locator('[name="issuedBy"]').fill('Demo');
+    for (const key of ['idFront', 'idBack', 'studentCard']) {
+      await tutor.locator('input[name="' + key + '"]').setInputFiles({
+        name: key + '.png', mimeType: 'image/png', buffer: tinyPng,
+      });
+    }
     await tutor.getByRole('button', { name: 'Gửi hồ sơ xét duyệt' }).click();
     await expect(tutor.getByRole('alert').last()).toContainText('CLB yêu cầu nộp bổ sung minh chứng');
 
