@@ -1,11 +1,13 @@
+import { CancelFields, IncidentLog, ReportIncident, incidentInput } from '../components/incidents.tsx';
 import { ArrowRight, Download, Lock, MapPin, Phone, UserCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { declarationWindowMs, type Assignment, type AssignmentSummary, type Declaration, type Parent, type Receipt, type RefundCase, type StatusEntry, type User } from '../../shared/domain.ts';
+import { declarationWindowMs, type Assignment, type Incident, type AssignmentSummary, type Declaration, type Parent, type Receipt, type RefundCase, type StatusEntry, type User } from '../domain.ts';
 import { ActionDialog } from '../components/action-dialog.tsx';
 import { Back, Timeline } from './requests.tsx';
 import { Action, api, attachment, Empty, EvidenceImage, Field, Form, Load, number, PageHead, Panel, Pill, showDate, str, useResource, vnd } from '../components/ui.tsx';
 
 interface Details {
+  incidents?: Incident[];
   assignment: Omit<Assignment, 'staffId' | 'paymentVersion' | 'receiptRevision'>;
   history: Pick<StatusEntry, '_id' | 'from' | 'to' | 'at' | 'actorName'>[];
   declarations: Declaration[];
@@ -16,7 +18,7 @@ interface Details {
 const deadlineFormat = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' });
 
 export function AssignmentList({ user, open, reviewingOnly, showAll }: { user: User; open: (id: string) => void; reviewingOnly?: boolean; showAll?: () => void }) {
-  const state = useResource<AssignmentSummary[]>('/assignments');
+  const state = useResource<AssignmentSummary[]>('/assignments', true);
   const rows = reviewingOnly ? state.data?.filter(item => item.active && item.paymentStatus === 'reviewing') : state.data;
   return <><PageHead title={reviewingOnly ? 'Phí chờ đối soát' : user.role === 'staff' ? 'Giao lớp và đối soát' : 'Lớp được giao'}
     description={user.role === 'staff' ? 'Theo dõi lần giao, tình trạng phí và các lần giao đã hủy.' : 'Xem phí nhận lớp, khai báo chuyển khoản và thông tin bàn giao.'}
@@ -32,7 +34,7 @@ export function AssignmentList({ user, open, reviewingOnly, showAll }: { user: U
 
 export function AssignmentView({ id, user, back }: { id: string; user: User; back: () => void }) {
   const url = '/assignments/' + id;
-  const state = useResource<Details>(url);
+  const state = useResource<Details>(url, true);
   const [contact, setContact] = useState<Omit<Parent, '_id'>>();
   useEffect(() => {
     const clear = () => setContact(undefined);
@@ -51,11 +53,13 @@ export function AssignmentView({ id, user, back }: { id: string; user: User; bac
       <div className="columns"><Panel title="Phí nhận lớp"><dl className="data-grid info-grid">
         <div className="info-tile"><dt>Lương đã chốt</dt><dd className="tabular">{vnd(assignment.salary)}</dd></div>
         <div className="info-tile"><dt>Tỷ lệ phí</dt><dd className="tabular">{assignment.feeRate}%</dd></div>
-        <div className="info-tile"><dt>Phí phải nộp</dt><dd className="salary-dd">{vnd(assignment.feeAmount)}</dd></div>
+        <div className="info-tile"><dt>{assignment.active && assignment.paymentStatus !== 'paid' ? 'Phí phải nộp' : 'Phí đã chốt'}</dt><dd className="salary-dd">{vnd(assignment.feeAmount)}</dd></div>
         <div className="info-tile"><dt>Ngày giao</dt><dd>{showDate(assignment.assignedAt)}</dd></div>
-        <div className="info-tile wide"><dt>Hạn khai báo</dt><dd>{deadlineFormat.format(new Date(assignment.assignedAt).getTime() + declarationWindowMs)}</dd></div></dl>
+        {assignment.active && assignment.paymentStatus !== 'paid' && <div className="info-tile wide">
+          <dt>Hạn khai báo</dt><dd>{deadlineFormat.format(new Date(assignment.assignedAt).getTime() + declarationWindowMs)}</dd>
+        </div>}</dl>
         {details.canDownloadReceipt && <a className="button secondary" href={'/api' + url + '/receipt'}><Download size={16} aria-hidden="true" /> Tải phiếu xác nhận</a>}
-        {assignment.cancellationReason && <p className="notice warn">Căn cứ hủy. {assignment.cancellationReason}</p>}
+        {assignment.cancellationReason && <p className="notice warn"><strong>Căn cứ hủy</strong><br />{assignment.cancellationReason}</p>}
       </Panel>
       <Panel title={staff ? 'Lịch sử thanh toán' : 'Liên hệ phụ huynh'}>{staff ? <Timeline entries={details.history} /> : <>
         {assignment.active && assignment.paymentStatus === 'paid' ? <div className="contact-box">
@@ -118,13 +122,18 @@ export function AssignmentView({ id, user, back }: { id: string; user: User; bac
         <ActionDialog trigger="Ghi nhận hủy" title="Hủy lần giao"
           description={`Hủy lần giao ${assignment.requestCode} của ${assignment.tutorName} sẽ thu hồi quyền xem liên hệ phụ huynh. Khoản thu đã ghi nhận vẫn có trong lịch sử.`}
           submitLabel="Xác nhận hủy lần giao" submit={async data => save('/cancel', {
-            reason: str(data, 'reason'), stillNeeded: str(data, 'stillNeeded') === 'yes', endOn: str(data, 'endOn') || undefined,
+            ...await incidentInput(data), stillNeeded: str(data, 'stillNeeded') === 'yes', endOn: str(data, 'endOn') || undefined,
           })}>
-          <Field label="Căn cứ hủy" wide><textarea name="reason" required rows={2} /></Field>
-          {assignment.lesson && <Field label="Ngày kết thúc dạy"><input type="date" name="endOn" min={assignment.lesson.startOn} defaultValue={assignment.lesson.endOn} /></Field>}
-          <Field label="Phụ huynh còn nhu cầu?" wide><select name="stillNeeded"><option value="yes">Còn nhu cầu · Tuyển lại cùng đơn</option><option value="no">Hết nhu cầu · Hủy đơn</option></select></Field>
+          <CancelFields assignment={assignment} events={details.incidents ?? []}>
+            {assignment.lesson && <Field label="Ngày kết thúc dạy"><input type="date" name="endOn" min={assignment.lesson.startOn} defaultValue={assignment.lesson.endOn} /></Field>}
+            <Field label="Phụ huynh còn nhu cầu?" wide={!assignment.lesson}><select name="stillNeeded"><option value="yes">Còn nhu cầu · Tuyển lại cùng đơn</option><option value="no">Hết nhu cầu · Hủy đơn</option></select></Field>
+          </CancelFields>
         </ActionDialog>
       </Panel>}</div>
+      <Panel title="Sự cố và xử lý" action={<span className="staff-only-badge"><Lock size={13} /> Nội bộ CLB</span>}>
+        <ReportIncident requestId={assignment.requestId} targets={[assignment]} events={details.incidents ?? []} refresh={state.refresh} />
+        <IncidentLog events={details.incidents ?? []} />
+      </Panel>
       {!assignment.active && <Panel title="Hoàn phí hoặc hoàn trả"><p className="muted">{assignment.refundPolicy.name}. Chỉ ghi các khoản đã được đối soát vào lần giao.</p>
         {details.receipts.length > 0 && <details><summary>Lập hồ sơ hoàn</summary><Form label="Lưu hồ sơ hoàn" submit={async data => save('/refunds', {
           receiptId: str(data, 'receiptId'), kind: str(data, 'kind'), weeks: number(data, 'weeks'), basis: str(data, 'basis'),

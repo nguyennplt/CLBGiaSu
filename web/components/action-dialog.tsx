@@ -43,10 +43,11 @@ export function ActionDialog({ trigger, title, description, submitLabel, submit,
               <X size={20} />
             </Dialog.Close>
           </div>
-          <Form label={submitLabel} submit={save}>{children}</Form>
-          <Dialog.Close asChild>
-            <button className="button text dialog-cancel" type="button" disabled={submitting}>Quay lại</button>
-          </Dialog.Close>
+          <Form label={submitLabel} submit={save} secondaryAction={
+            <Dialog.Close asChild>
+              <button className="button text" type="button" disabled={submitting}>Quay lại</button>
+            </Dialog.Close>
+          }>{children}</Form>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

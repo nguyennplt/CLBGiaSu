@@ -37,7 +37,7 @@ test('CLB và gia sư giao lớp, đối soát và thu hồi quyền liên hệ 
       await tutor.setViewportSize({ width: 390, height: 844 });
       await expect(tutor.getByRole('button', { name: 'Xem GS-DEMO-02' })).toBeVisible();
       const filters = tutor.getByRole('form', { name: 'Lọc lớp' });
-      await filters.getByLabel('Môn học').fill('Toán');
+      await filters.getByLabel('Môn học').selectOption('Toán');
       await filters.getByRole('button', { name: 'Lọc', exact: true }).click();
       const results = tutor.getByRole('region', { name: 'Kết quả tìm lớp' });
       await expect(results.getByRole('status')).toHaveText('1 lớp');
@@ -60,7 +60,8 @@ test('CLB và gia sư giao lớp, đối soát và thu hồi quyền liên hệ 
       const tabs = club.getByRole('tablist', { name: 'Chi tiết đơn lớp' });
       const overviewTab = tabs.getByRole('tab', { name: 'Tổng quan' });
       await expect(overviewTab).toHaveAttribute('aria-selected', 'true');
-      await club.getByRole('button', { name: 'Xem ứng viên' }).click();
+      await expect(club.getByRole('button', { name: 'Xem ứng viên' })).toHaveCount(0);
+      await tabs.getByRole('tab', { name: 'Ứng viên' }).click();
       await expect(tabs.getByRole('tab', { name: 'Ứng viên' })).toHaveAttribute('aria-selected', 'true');
       await overviewTab.click();
       await overviewTab.focus();

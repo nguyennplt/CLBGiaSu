@@ -1,0 +1,40 @@
+.choice-field {
+  align-content: start;
+  min-width: 0;
+}
+
+.choice-field label {
+  display: block;
+  color: var(--nav);
+  font-size: .85rem;
+  font-weight: 630;
+}
+
+.choice-field select,
+.choice-field .choice-custom {
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
+.choice-field .choice-custom {
+  margin-top: 2px;
+  border-style: dashed;
+  border-color: #8cb8e4;
+  background: #f9fcff;
+}
+
+.choice-field .choice-custom:focus {
+  border-style: solid;
+  background: var(--surface);
+}
+
+.filters .choice-field {
+  align-self: flex-start;
+}
+
+@media (max-width: 480px) {
+  .filters .choice-field {
+    flex: 1 1 100%;
+  }
+}
