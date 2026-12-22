@@ -1,0 +1,9 @@
+.teaching-subjects { min-width: 0; }
+.teaching-subjects + .field,.teaching-subjects + div { align-self: start; }
+.subject-tags,.subject-entry { display: flex; gap: 7px; margin-top: 9px; }
+.subject-entry input { flex: 1; min-width: 0; border: 1px solid #c3d6ef; border-radius: 9px; padding: 9px 12px; font-size: .86rem; }
+.subject-tags { flex-wrap: wrap; }
+.subject-tags button { display: inline-flex; align-items: center; gap: 6px; background: var(--active); color: var(--nav); border: 1px solid #c4ddfc; padding: 5px 10px; border-radius: 16px; font-size: .82rem; font-weight: 600; overflow-wrap: anywhere; text-align: left; }
+.subject-tags button:hover { border-color: var(--primary); }
+.subject-tags svg { flex-shrink: 0; }
+.teaching-subjects [role=alert] { color: #a12b30; }

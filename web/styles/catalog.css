@@ -541,3 +541,7 @@
 @media (min-width: 501px) and (max-width: 640px) {
   .campus { width: 82%; right: -23%; }
 }
+
+.class-filters .catalog-custom { grid-column: 1 / -1; margin: 12px 8px 0; }
+.class-filters .catalog-custom input { cursor: text; border: 1px solid #b7d1ef; padding: 9px 12px; border-radius: 9px; height: 42px; max-width: 420px; color: var(--nav); }
+.class-filters .catalog-custom input:focus { outline: 2px solid var(--primary); }

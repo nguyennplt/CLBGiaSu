@@ -1,0 +1,16 @@
+.order-form .field { align-content: start; }
+.order-form .field input[readonly] { color: var(--muted); background: #f3f7fc; }
+.order-form #salary-words { color: #096455; font-weight: 550; }
+.order-form #salary-words:empty { display: none; }
+.order-form #salary-words::first-letter { text-transform: uppercase; }
+.location-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px 14px; min-width: 0; }
+.online-location,.schedule-preview { display: flex; align-items: center; gap: 8px; color: var(--nav); font-size: .84rem; }
+.online-location svg,.schedule-preview svg { flex: none; color: var(--primary); }
+.online-location { padding: 12px 14px; background: #eff7ff; border-radius: 10px; }
+@media(max-width: 640px) { .location-fields { grid-template-columns: minmax(0,1fr); } }
+
+.confirm-area { align-self: center; font-size: .85rem; }
+.filters:has([name=mode]) .field { flex-basis: 133px; }
+.filters:has([name=mode]) .field select { padding-left: 9px; padding-right: 2px; font-size: .85rem; }
+.filters:has([name=mode]) .field:has([name=status]) { flex-basis: 149px; }
+@media(max-width: 550px) { .filters:has([name=mode]) .field { flex-basis: 100%; } }
