@@ -34,7 +34,7 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 
 Chỉ đưa `.env.example` chứa giá trị mẫu lên Git. Không gửi chuỗi kết nối thật vào nhóm hoặc đưa tệp `.env` lên GitHub.
 
-**3. Khởi tạo CSDL mới** bằng `npm.cmd run db:indexes`. Lệnh này tạo các collection còn thiếu trong 14 collection và bổ sung index duy nhất của `TAI_KHOAN`. Nếu phát hiện dữ liệu trùng, hãy kiểm tra trường được báo lỗi trước khi chạy lại. Có thể bỏ qua bước này nếu CSDL dùng chung đã được khởi tạo.
+**3. Khởi tạo CSDL mới** bằng `npm.cmd run db:indexes`. Lệnh này tạo các collection còn thiếu trong 14 collection và bổ sung index duy nhất của `TAI_KHOAN`, `HO_SO_GIA_SU`. Nếu phát hiện dữ liệu trùng, hãy kiểm tra trường được báo lỗi trước khi chạy lại. Có thể bỏ qua bước này nếu CSDL dùng chung đã được khởi tạo.
 
 **4. Biên dịch và chạy** ứng dụng.
 

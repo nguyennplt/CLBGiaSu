@@ -69,6 +69,18 @@ export function profilesRouter(database: Database) {
       );
     }
 
+    // Mỗi MSSV chỉ thuộc một hồ sơ, kể cả hồ sơ bị từ chối.
+    const sameStudent = await database.tutorProfiles.findOne(
+      { studentId: input.studentId, _id: { $ne: tutor._id } },
+      { projection: { _id: 1 } },
+    );
+    if (sameStudent) {
+      throw new HttpError(
+        409,
+        'MSSV này đã có trong hồ sơ khác. Vui lòng kiểm tra lại hoặc liên hệ CLB.',
+      );
+    }
+
     // Nộp hồ sơ lần đầu bắt buộc có ảnh minh chứng.
     const identity = { studentId: input.studentId, issuedOn: input.issuedOn, issuedBy: input.issuedBy,
       idFront: input.idFront, idBack: input.idBack, studentCard: input.studentCard };
