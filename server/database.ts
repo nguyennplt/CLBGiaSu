@@ -393,7 +393,9 @@ export function createMemoryDatabase() {
       a => typeof a.phone === 'string' ? `phone:${a.phone}` : undefined,
     ]),
     sessions: new MemoryCollection<SessionRecord>(),
-    tutorProfiles: new MemoryCollection<TutorProfile>(),
+    tutorProfiles: new MemoryCollection<TutorProfile>([
+      p => typeof p.studentId === 'string' ? `student:${p.studentId}` : undefined,
+    ]),
     parents: new MemoryCollection<Parent>(),
     tutoringRequests: new MemoryCollection<TutoringRequest>([r => `code:${r.code}`]),
     applications: new MemoryCollection<Application>([a => `req-tutor:${a.requestId}:${a.tutorId}`]),

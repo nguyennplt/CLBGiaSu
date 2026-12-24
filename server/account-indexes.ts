@@ -5,23 +5,29 @@ export class AccountIndexError extends Error {}
 
 export async function ensureAccountIndexes(db: Db) {
   const { collection, fields } = tables.accounts;
-  const accounts = db.collection(collection);
-  const indexes = await accounts.listIndexes().toArray();
-  for (const field of [fields._id, fields.email, fields.phone, fields.username]) {
+  await ensureUnique(db, collection, [fields._id, fields.email, fields.phone, fields.username], fields._id);
+  const profiles = tables.tutorProfiles;
+  await ensureUnique(db, profiles.collection, [profiles.fields.studentId]);
+}
+
+async function ensureUnique(db: Db, collection: string, fields: string[], requiredField?: string) {
+  const records = db.collection(collection);
+  const indexes = await records.listIndexes().toArray();
+  for (const field of fields) {
     const covered = indexes.some(index => {
       if (!index.unique || Object.keys(index.key).length !== 1 || !Object.hasOwn(index.key, field)) return false;
       const filter = index.partialFilterExpression;
       if (!filter) return true;
-      if (field === fields._id) return false;
+      if (field === requiredField) return false;
       const condition = filter[field];
       return Object.keys(filter).length === 1 && condition && Object.keys(condition).length === 1 &&
         (condition.$type === 'string' || condition.$type === 2 || condition.$exists === true);
     });
     if (covered) continue;
     try {
-      await accounts.createIndex({ [field]: 1 }, {
+      await records.createIndex({ [field]: 1 }, {
         name: 'uq_' + field, unique: true,
-        sparse: field !== fields._id,
+        sparse: field !== requiredField,
       });
     } catch (error) {
       const code = (error as {code?: number}).code;
